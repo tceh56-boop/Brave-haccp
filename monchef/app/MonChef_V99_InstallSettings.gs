@@ -46,7 +46,7 @@ function v99SetSheetId(json, token) {
     var book = null; try { book = SpreadsheetApp.openById(id); } catch (e) { return _v99Fail_(op, 'NOT_FOUND', 'Таблица не открывается: нет доступа или неверный ID'); }
     var names = (book.getSheets ? book.getSheets() : []).map(function (x) { return x.getName(); }), found = MC_V99_MARKERS_.filter(function (n) { return names.indexOf(n) >= 0; });
     if (!found.length && d.empty !== true) return _v99Fail_(op, 'VALIDATION', 'В таблице нет листов MON CHEF (' + MC_V99_MARKERS_.join(', ') + '). Если это новая пустая таблица для новой установки — отметьте «новая пустая таблица»');
-    var before = _mcSheetIdInfo_(), props = PropertiesService.getScriptProperties();
+    var before = _mcSheetIdInfo_(), props = _mcProps_();
     if (before.id === id && before.src === 'PROPERTY') return _v99Fail_(op, 'VALIDATION', 'Эта таблица уже указана в настройках установки');
     _audit_(op, 'V99_SHEET_ID_SET', 'Настройки установки', 'MC_SHEET_ID', { таблица: before.id, источник: before.src }, { таблица: id, название: book.getName ? book.getName() : '', листов_MON_CHEF: found.length, пустая: !found.length });
     props.setProperty('MC_SHEET_ID', id);
@@ -63,7 +63,7 @@ function v99ClearSheetId(json, token) {
     if (!_v99Can_(op.session)) return _v99Fail_(op, 'FORBIDDEN', 'Таблицу меняет технический доступ или право «system»');
     if (d.confirm !== true) return _v99Fail_(op, 'VALIDATION', 'Подтвердите галочкой');
     var before = _mcSheetIdInfo_(); if (before.src !== 'PROPERTY') return _v99Fail_(op, 'VALIDATION', 'В настройках установки таблица не указана — сбрасывать нечего');
-    var props = PropertiesService.getScriptProperties();
+    var props = _mcProps_();
     _audit_(op, 'V99_SHEET_ID_CLEAR', 'Настройки установки', 'MC_SHEET_ID', { таблица: before.id }, null);
     props.deleteProperty('MC_SHEET_ID'); _MC_SHEET_ID_ = null; _BOOK_CACHE_ = null;
     var now = _mcSheetIdInfo_(); _endOp_(op);

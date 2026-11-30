@@ -40,7 +40,7 @@ function _v86TrainingDup_(d) {
 
 /* ---------- P0.3: осмотр персонала — одна строка J07 ---------- */
 var MC_V86_HEALTH_PROP_ = 'MC_HEALTH_ROUTE';
-function _v86HealthRoute_() { try { return String(PropertiesService.getScriptProperties().getProperty(MC_V86_HEALTH_PROP_) || 'shift') === 'journal' ? 'journal' : 'shift'; } catch (e) { return 'shift'; } }
+function _v86HealthRoute_() { try { return String(_mcProps_().getProperty(MC_V86_HEALTH_PROP_) || 'shift') === 'journal' ? 'journal' : 'shift'; } catch (e) { return 'shift'; } }
 function _v86HealthRouteAllowed_(s) { var r = _mcRbNormRole_(s.role); return r === MC_RB_J_.X || r === MC_RB_J_.D; }
 function _v86Admit_(v) { var t = String(v || '').trim().toLowerCase(); if (!t) return ''; if (/^нет|^не соответствует/.test(t)) return 'нет'; if (/^да|^соответствует/.test(t)) return 'да'; return String(v); }
 /** Строки J07 за день: ФИО → {row, admit: 'да'|'нет'|'', by}. */
@@ -86,7 +86,7 @@ function v86HealthRoute(json, token) {
     var s = op.session; if (!s || s.dev || !_v86HealthRouteAllowed_(s)) { _endOp_(op, 'FAILED'); return _fail_('FORBIDDEN', 'Режим осмотра меняют ответственный за ХАССП и директор', op.id); }
     var d = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}), r = String(d.route || '');
     if (['shift', 'journal'].indexOf(r) < 0) { _endOp_(op, 'FAILED'); return _fail_('VALIDATION', 'Режим: shift (самоотметка и осмотр) или journal (вопросы журнала по расписанию)', op.id); }
-    var was = _v86HealthRoute_(); PropertiesService.getScriptProperties().setProperty(MC_V86_HEALTH_PROP_, r);
+    var was = _v86HealthRoute_(); _mcProps_().setProperty(MC_V86_HEALTH_PROP_, r);
     _audit_(op, 'HEALTH_ROUTE', 'Персонал', 'J07', { route: was }, { route: r });
     _endOp_(op); return _ok_({ route: r }, op.id);
   } catch (e) { if (op) _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }

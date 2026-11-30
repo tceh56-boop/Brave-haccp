@@ -63,7 +63,7 @@ function _v82Hint_(name, kind) {
   if (!m) return null; var cls = m[1].toUpperCase(), cat = m[2] ? m[2].toUpperCase().replace('0', 'О') : '';
   return { cls: cls, cat: kind === 'CHICKEN' ? cat : '' };
 }
-function _v82Props_() { return PropertiesService.getScriptProperties(); }
+function _v82Props_() { return _mcProps_(); }
 function _v82Children_() { return _v82Props_().getProperty('MC_V82_CHILDREN') === 'да'; }
 function _v82Day_(d) { return d instanceof Date ? Utilities.formatDate(d, _mcTz_(), 'dd.MM.yyyy') : String(d || ''); }
 function _v82Rows_(name, head) {

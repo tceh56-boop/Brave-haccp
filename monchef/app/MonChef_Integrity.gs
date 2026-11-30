@@ -43,7 +43,7 @@ function mcProtectEvidenceSheets(token) {
         try { p.setWarningOnly(false); } catch (e) {}
       } catch (e) { errors.push(n + ': ' + e); }
     });
-    try { PropertiesService.getScriptProperties().setProperty('MC_PROTECTED_AT', new Date().toISOString()); } catch (e) {}
+    try { _mcProps_().setProperty('MC_PROTECTED_AT', new Date().toISOString()); } catch (e) {}
     try { _audit_({ id: '', session: s }, 'EVIDENCE_PROTECT', 'Таблица', 'листы-доказательства', null, { protectedNow: done.length, already: already.length, missing: missing.length, errors: errors.length }); } catch (e) {}
     return _ok_({ protectedNow: done, alreadyProtected: already, notCreatedYet: missing, errors: errors, owner: me,
       note: 'Править эти листы напрямую может только владелец скрипта; каждая его ручная правка пишется в журнал аудита.' });
@@ -61,7 +61,7 @@ function mcOnEditAudit(e) {
     var who = ''; try { who = (e.user && e.user.getEmail && e.user.getEmail()) || Session.getActiveUser().getEmail() || ''; } catch (x) {}
     _auditSheet_().appendRow([new Date(), '', who || 'неизвестный редактор таблицы', 'ручная правка таблицы', '', '', '',
       'MANUAL_SHEET_EDIT', n, e.range.getA1Notation(), e.oldValue === undefined ? '' : String(e.oldValue), e.value === undefined ? '(несколько ячеек / вставка)' : String(e.value), 'MANUAL']);
-    try { PropertiesService.getScriptProperties().setProperty('MC_MANUAL_EDIT_LAST', JSON.stringify({ at: new Date().toISOString(), sheet: n, range: e.range.getA1Notation(), who: who })); } catch (x) {}
+    try { _mcProps_().setProperty('MC_MANUAL_EDIT_LAST', JSON.stringify({ at: new Date().toISOString(), sheet: n, range: e.range.getA1Notation(), who: who })); } catch (x) {}
   } catch (err) {}
 }
 function mcInstallEditAudit() {
@@ -69,13 +69,13 @@ function mcInstallEditAudit() {
 }
 
 function _mcSwitchState_() {
-  var p = PropertiesService.getScriptProperties(), out = {};
+  var p = _mcProps_(), out = {};
   MC_SWITCHES_.forEach(function (w) { out[w.prop] = String(p.getProperty(w.prop) || 'on') === 'off' ? 'off' : 'on'; });
   return out;
 }
 /** Сравнить выключатели с прошлым состоянием; смену — в аудит и уведомление. */
 function mcSwitchWatchSystem() {
-  var p = PropertiesService.getScriptProperties(), now = _mcSwitchState_(), prev = {};
+  var p = _mcProps_(), now = _mcSwitchState_(), prev = {};
   try { prev = JSON.parse(p.getProperty('MC_SWITCH_STATE') || '{}'); } catch (e) {}
   var changed = MC_SWITCHES_.filter(function (w) { return (prev[w.prop] || 'on') !== now[w.prop]; });
   changed.forEach(function (w) {
@@ -87,7 +87,7 @@ function mcSwitchWatchSystem() {
 }
 /** Для готовности (R19). */
 function _mcIntegrityState_() {
-  var p = PropertiesService.getScriptProperties(), sw = {};
+  var p = _mcProps_(), sw = {};
   try { mcSwitchWatchSystem(); } catch (e) {}
   sw = _mcSwitchState_();
   var off = MC_SWITCHES_.filter(function (w) { return sw[w.prop] === 'off'; });

@@ -602,7 +602,7 @@ function _jfJ52_(from, to) {
 function _jfOrg_() {
   // ТЗ «Итоговая структура», §9: реквизиты — из настроек организации (наименование, ИНН, адрес объекта); прежнее свойство — запасной вариант
   try { if (typeof _mcOrg_ === 'function') { var o = _mcOrg_(); if (o.name) return _mcOrgLine_(o); } } catch (e) {}
-  var n = ''; try { n = String(PropertiesService.getScriptProperties().getProperty('MC_ORG_NAME') || ''); } catch (e) {}
+  var n = ''; try { n = String(_mcProps_().getProperty('MC_ORG_NAME') || ''); } catch (e) {}
   return n || 'ООО «______________»';
 }
 /** Собрать форму: { id, title, purpose, fill, org, cols, rows, notes, legend, period, counts }. */
@@ -728,7 +728,7 @@ function _jfApplyLayout_(sh, L) {
 }
 function _jfFolder_(parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
 function _jfDriveRoot_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('MC_JF_DRIVE_ROOT_ID');
+  var p = _mcProps_(), id = p.getProperty('MC_JF_DRIVE_ROOT_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var it = DriveApp.getFoldersByName(MC_JF_DRIVE_ROOT_), f = it.hasNext() ? it.next() : DriveApp.createFolder(MC_JF_DRIVE_ROOT_);
   p.setProperty('MC_JF_DRIVE_ROOT_ID', f.getId());
@@ -794,7 +794,7 @@ function mcJournalsToDrive(json, token) {
 }
 /** Ночное обновление текущего месяца на Диске (по расписанию). Пустые формы не создаются; не уложилось — продолжит следующий запуск. */
 function refreshJournalsOnDrive() {
-  var p = PropertiesService.getScriptProperties(), iso = Utilities.formatDate(new Date(), _jfTz_(), 'yyyy-MM-dd');
+  var p = _mcProps_(), iso = Utilities.formatDate(new Date(), _jfTz_(), 'yyyy-MM-dd');
   var left = []; try { left = JSON.parse(p.getProperty('MC_JF_DRIVE_LEFT') || '[]'); } catch (e) {}
   var folder = _jfFolder_(_jfFolder_(_jfDriveRoot_(), iso.slice(0, 4)), _jfMonthLabel_(iso));
   var r = _jfExportMonth_({ ids: left.length ? left : null, iso: iso, folder: folder, skipEmpty: true, budgetMs: 270000 });

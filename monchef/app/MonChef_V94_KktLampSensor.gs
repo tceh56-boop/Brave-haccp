@@ -119,7 +119,7 @@ function _v94ZRecon_(date, net, tol) {
   return { date: date, journalTotal: Math.round(all * 100) / 100, journalHall: Math.round(hall * 100) / 100, journalBanquet: Math.round(banq * 100) / 100, journalRows: n, z: net, diff: diff,
     diffPct: diff !== null && all > 0 ? Math.round(diff / all * 10000) / 100 : null, status: !n ? 'NO_SALES' : diff === null ? 'NO_DATA' : Math.abs(diff) <= t ? 'MATCH' : 'MISMATCH', tolerance: t };
 }
-function _v94ZTol_() { var n = _v94Num_(PropertiesService.getScriptProperties().getProperty('MC_V94_Z_TOL')); return n === null || n < 0 ? 0.01 : n; }
+function _v94ZTol_() { var n = _v94Num_(_mcProps_().getProperty('MC_V94_Z_TOL')); return n === null || n < 0 ? 0.01 : n; }
 function _v94ZCan_(s) { return { upload: _mcRbHasExact_(s, 'cash_view|finance_edit'), annul: _mcRbHasExact_(s, 'finance_edit'), money: _mcRbHasExact_(s, 'cash_view|finance_view|revenue_view|finance_edit') }; }
 function _v94ZView_(r, money) {
   var f = {}, rc = null; try { f = JSON.parse(String(r['Распознано (JSON)'] || '{}')); } catch (e) {} try { rc = JSON.parse(String(r['Сверка (JSON)'] || 'null')); } catch (e) {}
@@ -133,7 +133,7 @@ function _v94ZView_(r, money) {
 function v94KktData(token) {
   var op = null; try { op = _beginOp_(token, 'cash_view|finance_view|finance_edit|revenue_view', 'V94_KKT_VIEW', 'Касса', null, null); } catch (e) { return _failFrom_(e); }
   try {
-    var s = op.session, can = _v94ZCan_(s), R = _v94ZRows_(), p = PropertiesService.getScriptProperties();
+    var s = op.session, can = _v94ZCan_(s), R = _v94ZRows_(), p = _mcProps_();
     var drafts = R.filter(function (r) { return r['Статус'] === 'DRAFT'; }).reverse().map(function (r) { return _v94ZView_(r, can.money); });
     var posted = R.filter(function (r) { return r['Статус'] === 'POSTED' || r['Статус'] === 'ANNULLED'; }).reverse().slice(0, 60).map(function (r) { return _v94ZView_(r, can.money); });
     var y = _v89AddDays_(_v71Day_(new Date()), -1);
@@ -202,7 +202,7 @@ function v94ZPost(json, token) {
       o['Возврат прихода'] = refund; o['Расход'] = expense === null ? '' : expense; o['Возврат расхода'] = expRef === null ? '' : expRef; o['Выручка'] = net; o['Сверка (JSON)'] = JSON.stringify(rc);
       o['Статус'] = 'POSTED'; o['Записал'] = who; o['Записано'] = new Date(); o.OperationID = op.id;
       _v93Write_(MC_V94_Z_, MC_V94_Z_HEAD_, o);
-      try { PropertiesService.getScriptProperties().setProperty('MC_V94_KKT_ON', '1'); } catch (e) {}
+      try { _mcProps_().setProperty('MC_V94_KKT_ON', '1'); } catch (e) {}
       if (x.FileID) try { DriveApp.getFileById(String(x.FileID)).setName('Z-отчёт смена № ' + shift + ' от ' + _v93Dmy_(date)); } catch (e) {}
       var changed = ['shift', 'fn', 'fd', 'income', 'refund'].filter(function (k) { return F[k] !== undefined && String(F[k]) !== String({ shift: shift, fn: fn, fd: fd, income: income, refund: refund }[k]); });
       _audit_(op, 'V94_Z_POST', MC_V94_Z_, String(x.ZID), { распознано: { смена: F.shift, приход: F.income, возврат: F.refund } }, { дата: date, смена: shift, фн: fn, фд: fd, выручка: net, сверка: rc.status, расхождение: rc.diff, исправлено_человеком: changed });
@@ -233,7 +233,7 @@ function v94ZAnnul(json, token) {
   } catch (e) { if (op) _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }
 }
 function _v94ZFor_(date) { return _v94ZRows_().filter(function (r) { return r['Статус'] === 'POSTED' && _v93Iso_(r['Дата смены']) === date; }); }
-function _v94KktOn_() { try { return PropertiesService.getScriptProperties().getProperty('MC_V94_KKT_ON') === '1'; } catch (e) { return false; } }
+function _v94KktOn_() { try { return _mcProps_().getProperty('MC_V94_KKT_ON') === '1'; } catch (e) { return false; } }
 
 /* ======================= БАКТЕРИЦИДНЫЕ ЛАМПЫ: ПАСПОРТ ======================= */
 function _v94LpRows_() { return _v92Rows_(MC_V94_LP_); }
@@ -330,7 +330,7 @@ function _v94LampState_() {
 function v94LampData(token) {
   var op = null; try { op = _beginOp_(token, 'journals|haccp|haccp_view|sanitation', 'V94_LAMP_VIEW', 'Санитария', null, null); } catch (e) { return _failFrom_(e); }
   try {
-    var s = op.session, R = _v94LpRows_(), p = PropertiesService.getScriptProperties();
+    var s = op.session, R = _v94LpRows_(), p = _mcProps_();
     var view = function (r) { var f = {}; try { f = JSON.parse(String(r['Распознано (JSON)'] || '{}')); } catch (e) {}
       return { id: String(r.PassportID), lamp: String(r['Установка'] || ''), room: String(r['Помещение'] || ''), model: String(r['Модель'] || ''), manufacturer: String(r['Изготовитель'] || ''), serial: String(r['Заводской №'] || ''),
         made: String(r['Дата выпуска'] || ''), kind: String(r['Тип установки'] || ''), lampType: String(r['Тип ламп'] || ''), lampCount: r['Ламп в установке'] === '' ? null : Number(r['Ламп в установке']),

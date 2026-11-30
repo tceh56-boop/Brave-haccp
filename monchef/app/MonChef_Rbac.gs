@@ -292,7 +292,7 @@ function _mcRbIsCreatorRow_(row) {
 }
 function _mcRbEmpState_() {
   if (_MC_RB_EMP_) return _MC_RB_EMP_;
-  var cc = null; try { cc = CacheService.getScriptCache(); var hit = cc.get('mc_rb_emp'); if (hit) return (_MC_RB_EMP_ = JSON.parse(hit)); } catch (e) {}
+  var cc = null; try { cc = _mcCache_(); var hit = cc.get('mc_rb_emp'); if (hit) return (_MC_RB_EMP_ = JSON.parse(hit)); } catch (e) {}
   var out = {};
   try {
     var v = _authEmployeesSheet_().getDataRange().getValues();
@@ -306,7 +306,7 @@ function _mcRbEmpState_() {
   return (_MC_RB_EMP_ = out);
 }
 /** Сбросить кэш (после изменения сотрудника или права) — сессии подхватят новое состояние при следующем вызове. */
-function _mcRbDrop_() { _MC_RB_EMP_ = null; _MC_RB_GR_ = null; try { CacheService.getScriptCache().removeAll(['mc_rb_emp', 'mc_rb_grants']); } catch (e) {} }
+function _mcRbDrop_() { _MC_RB_EMP_ = null; _MC_RB_GR_ = null; try { _mcCache_().removeAll(['mc_rb_emp', 'mc_rb_grants']); } catch (e) {} }
 
 /* ------------------------------------------------------------------ индивидуальные права ---- */
 var MC_RB_GR_SHEET_ = 'Права_Индивидуальные';
@@ -318,7 +318,7 @@ function _mcRbGrSheet_() {
 }
 function _mcRbGrants_() {
   if (_MC_RB_GR_) return _MC_RB_GR_;
-  var cc = null; try { cc = CacheService.getScriptCache(); var hit = cc.get('mc_rb_grants'); if (hit) return (_MC_RB_GR_ = JSON.parse(hit)); } catch (e) {}
+  var cc = null; try { cc = _mcCache_(); var hit = cc.get('mc_rb_grants'); if (hit) return (_MC_RB_GR_ = JSON.parse(hit)); } catch (e) {}
   var out = [];
   try {
     var ss = _book_(), sh = ss.getSheetByName(MC_RB_GR_SHEET_);
@@ -430,11 +430,11 @@ function _mcRbAuditDenied_(s, what, need, objectId) {
 /* ------------------------------------------------------------------ технический доступ и вход ---- */
 var MC_RB_DEV_PIN_DEFAULT_ = '2258';
 var MC_RB_DEV_PROP_ = 'MC_DEV_PIN_HASH';
-function _mcRbDevHash_() { var h = ''; try { h = String(PropertiesService.getScriptProperties().getProperty(MC_RB_DEV_PROP_) || ''); } catch (e) {} return h || _hashPin_(MC_RB_DEV_PIN_DEFAULT_); }
+function _mcRbDevHash_() { var h = ''; try { h = String(_mcProps_().getProperty(MC_RB_DEV_PROP_) || ''); } catch (e) {} return h || _hashPin_(MC_RB_DEV_PIN_DEFAULT_); }
 function _mcRbIsDevPin_(pin) { try { return _hashPin_(String(pin)) === _mcRbDevHash_(); } catch (e) { return false; } }
 /** Счётчики неудачных попыток: устройство (5 → 15 мин), технический вход (нарастающая блокировка), вся система (30 за 15 мин). */
 var MC_RB_LOCK_ = { device: 5, deviceMin: 15, tech: 5, techMin: [15, 60, 1440], global: 30, globalMin: 15 };
-function _mcRbCache_() { return CacheService.getScriptCache(); }
+function _mcRbCache_() { return _mcCache_(); }
 function _mcRbGet_(k, d) { try { var v = _mcRbCache_().get(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 function _mcRbPut_(k, o, sec) { try { _mcRbCache_().put(k, JSON.stringify(o), Math.max(60, Math.min(21600, sec))); } catch (e) {} }
 function _mcRbDevKey_(deviceId) { return 'mc_pin_dev_' + String(deviceId || 'unknown').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); }
@@ -459,7 +459,7 @@ function _mcRbLoginFailed_(deviceId) {
 }
 function _mcRbLoginOk_(deviceId) { try { _mcRbCache_().remove(_mcRbDevKey_(deviceId)); } catch (e) {} }
 function _mcRbAlertOwner_(subject, body) {
-  var to = ''; try { to = String(PropertiesService.getScriptProperties().getProperty('MC_NOTIFY_EMAIL') || '') || Session.getEffectiveUser().getEmail(); } catch (e) {}
+  var to = ''; try { to = String(_mcProps_().getProperty('MC_NOTIFY_EMAIL') || '') || Session.getEffectiveUser().getEmail(); } catch (e) {}
   if (to) try { MailApp.sendEmail(to, 'MON CHEF: ' + subject, body); } catch (e) {}
 }
 /** Сессия технического доступа. */
@@ -467,7 +467,7 @@ function _mcRbTechSession_() {
   var token = Utilities.getUuid().replace(/-/g, '');
   var payload = { token: token, user_id: 'TECH', name: MC_RB_TECH_, position: '', role: '', dev: true, permissions: _mcRbAllPerms_(),
     created_at: Date.now(), expires_at: Date.now() + CORE.SESSION_TTL_MIN * 60 * 1000 };
-  try { CacheService.getScriptCache().put(_sessionKey_(token), JSON.stringify(payload), CORE.SESSION_TTL_MIN * 60); } catch (e) {}
+  try { _mcCache_().put(_sessionKey_(token), JSON.stringify(payload), CORE.SESSION_TTL_MIN * 60); } catch (e) {}
   return payload;
 }
 /** Сменить код технического доступа (только технический доступ). Хранится только хеш. */
@@ -478,7 +478,7 @@ function mcRbSetDevPin(json, token) {
     if (!/^\d{4,6}$/.test(p)) return _fail_('VALIDATION', 'Код — 4–6 цифр (столько принимает экран входа)');
     var clash = false; try { var v = _authEmployeesSheet_().getDataRange().getValues(), h = _hashPin_(p); for (var i = 1; i < v.length; i++) if (String(v[i][8]).trim() === h && !_mcRbIsCreatorRow_(v[i])) clash = true; } catch (e) {}
     if (clash) return _fail_('VALIDATION', 'Такой ПИН уже у сотрудника');
-    PropertiesService.getScriptProperties().setProperty(MC_RB_DEV_PROP_, _hashPin_(p));
+    _mcProps_().setProperty(MC_RB_DEV_PROP_, _hashPin_(p));
     _audit_({ id: '', type: 'TECH', tenant: _defaultTenant_(), session: s }, 'TECH_PIN_CHANGED', 'Технический доступ', '', null, { changed: true }, 'УСПЕХ');
     return _ok_({ changed: true });
   } catch (e) { return _failFrom_(e); }
@@ -491,7 +491,7 @@ function _mcRbAccess_(s) {
   Object.keys(MC_RB_SECTIONS_).forEach(function (k) { if (_mcRbHasExact_(s, MC_RB_SECTIONS_[k])) sec.push(k); });
   Object.keys(MC_RB_MODULES_).forEach(function (k) { if (_mcRbHasExact_(s, MC_RB_MODULES_[k])) mod[k] = true; });
   var perms = {}; MC_RB_PERMS_.forEach(function (x) { if (s.dev || p[x[0]] === true) perms[x[0]] = true; });
-  var idle = 15; try { idle = Math.max(3, Math.min(240, parseInt(PropertiesService.getScriptProperties().getProperty('MC_IDLE_MIN') || '15', 10) || 15)); } catch (e) {}
+  var idle = 15; try { idle = Math.max(3, Math.min(240, parseInt(_mcProps_().getProperty('MC_IDLE_MIN') || '15', 10) || 15)); } catch (e) {}
   return { name: s.dev ? '' : (s.name || ''), role: s.dev ? '' : _mcRbNormRole_(s.role), dev: !!s.dev, perms: perms, grants: p.__grants || [], sections: sec, modules: mod,
     shop: _mcRbShopOf_(s), note: s.dev ? '' : _mcRbRoleNote_(s.role), idleMin: idle };
 }

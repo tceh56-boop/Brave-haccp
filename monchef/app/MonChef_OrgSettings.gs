@@ -28,7 +28,7 @@ var MC_ORG_LOGO_MIME_ = ['image/png', 'image/jpeg'];
 
 /* ---------------- чтение ---------------- */
 function _mcOrgRaw_() {
-  var p = PropertiesService.getScriptProperties(), o = {};
+  var p = _mcProps_(), o = {};
   try { o = JSON.parse(p.getProperty(MC_ORG_KEY_) || '{}') || {}; } catch (e) { o = {}; }
   return o;
 }
@@ -37,7 +37,7 @@ function _mcOrg_() {
   var o = _mcOrgRaw_(), out = {};
   MC_ORG_FIELDS_.forEach(function (f) { out[f[0]] = String(o[f[0]] === undefined || o[f[0]] === null ? '' : o[f[0]]).trim(); });
   if (!out.name) {
-    var p = PropertiesService.getScriptProperties();
+    var p = _mcProps_();
     out.name = String(p.getProperty('MC_ORG_NAME') || p.getProperty('ORG_NAME') || '').trim();
     if (!out.inn) out.inn = String(p.getProperty('MC_ORG_INN') || '').trim();
     if (!out.actualAddress) out.actualAddress = String(p.getProperty('MC_ORG_ADDRESS') || '').trim();
@@ -46,7 +46,7 @@ function _mcOrg_() {
   out.updatedAt = o.updatedAt || ''; out.updatedBy = o.updatedBy || '';
   return out;
 }
-function _mcOrgLogoMeta_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(MC_ORG_LOGO_KEY_) || 'null'); } catch (e) { return null; } }
+function _mcOrgLogoMeta_() { try { return JSON.parse(_mcProps_().getProperty(MC_ORG_LOGO_KEY_) || 'null'); } catch (e) { return null; } }
 /** Полнота реквизитов: чего не хватает для документов (логотип рекомендуется, но не обязателен). */
 function _mcOrgCompleteness_(o) {
   o = o || _mcOrg_();
@@ -135,7 +135,7 @@ function mcOrgSave(json, token) {
       if (errs.length) { _endOp_(op, 'FAILED'); return _fail_('VALIDATION', errs.join('; '), op.id); }
       var who = op.session && op.session.dev ? MC_RB_TECH_ : ((op.session && (op.session.fullName || op.session.name)) || '');
       next.updatedAt = new Date().toISOString(); next.updatedBy = who;
-      var p = PropertiesService.getScriptProperties();
+      var p = _mcProps_();
       p.setProperty(MC_ORG_KEY_, JSON.stringify(next));
       // прежние свойства — для журналов, подписанных PDF и экранов, которые их читают
       if (next.name) { p.setProperty('MC_ORG_NAME', next.name); p.setProperty('ORG_NAME', next.name); }
@@ -153,7 +153,7 @@ function mcOrgSave(json, token) {
 }
 
 function _mcOrgFolder_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('MC_ORG_FOLDER_ID');
+  var p = _mcProps_(), id = p.getProperty('MC_ORG_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var f = _docsFolder_().createFolder('Организация'); p.setProperty('MC_ORG_FOLDER_ID', f.getId()); return f;
 }
@@ -181,7 +181,7 @@ function mcOrgSetLogo(b64, mime, fileName, token) {
       var who = op.session && op.session.dev ? MC_RB_TECH_ : ((op.session && (op.session.fullName || op.session.name)) || '');
       var meta = { fileId: file.getId(), name: String(fileName || name).slice(0, 120), mime: mime, size: bytes.length,
         sha256: _bkHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)), at: new Date().toISOString(), by: who };
-      PropertiesService.getScriptProperties().setProperty(MC_ORG_LOGO_KEY_, JSON.stringify(meta));
+      _mcProps_().setProperty(MC_ORG_LOGO_KEY_, JSON.stringify(meta));
       _MC_ORG_LOGO_URI_ = null;
       _audit_(op, 'ORG_LOGO_SET', 'Организация', meta.fileId, prev ? { fileId: prev.fileId, sha256: prev.sha256 } : null, { fileId: meta.fileId, sha256: meta.sha256, size: meta.size });
       _endOp_(op);
@@ -196,7 +196,7 @@ function mcOrgRemoveLogo(token) {
   try {
     var prev = _mcOrgLogoMeta_();
     if (!prev) { _endOp_(op); return _ok_({ removed: false }, op.id); }
-    PropertiesService.getScriptProperties().deleteProperty(MC_ORG_LOGO_KEY_);
+    _mcProps_().deleteProperty(MC_ORG_LOGO_KEY_);
     _MC_ORG_LOGO_URI_ = null;
     _audit_(op, 'ORG_LOGO_REMOVE', 'Организация', prev.fileId, { fileId: prev.fileId, sha256: prev.sha256 }, null);
     _endOp_(op);
@@ -258,7 +258,7 @@ function _mcPdfHtml_(title, bodyHtml, opts) {
     _mcOrgHeaderHtml_(title, opts.subtitle) + bodyHtml + _mcOrgFooterHtml_(opts.footer) + '</body></html>';
 }
 function _mcReportsFolder_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('MC_REPORTS_FOLDER_ID');
+  var p = _mcProps_(), id = p.getProperty('MC_REPORTS_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var f = _docsFolder_().createFolder('Отчёты'); p.setProperty('MC_REPORTS_FOLDER_ID', f.getId()); return f;
 }

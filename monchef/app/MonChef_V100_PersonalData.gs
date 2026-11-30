@@ -38,7 +38,7 @@ var MC_V100_CATS_ = [
 function mcLinkTickets(json, token) {
   try {
     _requireAuth_(token);
-    var d = (function () { try { return _mcBlJson_(json) || {}; } catch (e) { return {}; } })(), n = Math.min(10, Math.max(1, Number(d.n) || 5)), c = CacheService.getScriptCache(), out = [];
+    var d = (function () { try { return _mcBlJson_(json) || {}; } catch (e) { return {}; } })(), n = Math.min(10, Math.max(1, Number(d.n) || 5)), c = _mcCache_(), out = [];
     for (var i = 0; i < n; i++) { var t = Utilities.getUuid().replace(/-/g, ''); c.put('mc_lt_' + t, String(token), 600); out.push(t); }
     return _ok_({ tickets: out, ttl: 600 });
   } catch (e) { return _failFrom_(e); }
@@ -46,7 +46,7 @@ function mcLinkTickets(json, token) {
 /** Билет → ключ; билет удаляется сразу. */
 function _mcTicketToken_(t) {
   if (!/^[0-9a-f]{32}$/.test(String(t || ''))) return '';
-  try { var c = CacheService.getScriptCache(), k = 'mc_lt_' + t, v = c.get(k); if (v) c.remove(k); return v || ''; } catch (e) { return ''; }
+  try { var c = _mcCache_(), k = 'mc_lt_' + t, v = c.get(k); if (v) c.remove(k); return v || ''; } catch (e) { return ''; }
 }
 (function () {
   if (typeof doGet !== 'function') return;
@@ -72,7 +72,7 @@ function _mcTicketToken_(t) {
 })();
 
 /* ---------------- 3. внешнее распознавание: выключатель ---------------- */
-function _mcPdOcrOff_() { try { return String(PropertiesService.getScriptProperties().getProperty('MC_PD_EXTERNAL_OCR') || 'on').toLowerCase() === 'off'; } catch (e) { return false; } }
+function _mcPdOcrOff_() { try { return String(_mcProps_().getProperty('MC_PD_EXTERNAL_OCR') || 'on').toLowerCase() === 'off'; } catch (e) { return false; } }
 var MC_V100_OCR_OFF_MSG_ = 'Внешнее распознавание выключено (152-ФЗ: передача документов в Yandex Cloud — после решения оператора). Внесите данные вручную.';
 (function () {
   if (typeof _mcOcrAnn_ === 'function') { var o1 = _mcOcrAnn_; _mcOcrAnn_ = function () { if (_mcPdOcrOff_()) return { error: 'pd-off', message: MC_V100_OCR_OFF_MSG_ }; return o1.apply(this, arguments); }; }
@@ -99,7 +99,7 @@ function _v100Old_(cat, days) {
 function v100Data(token) {
   var s; try { s = _requireAuth_(token, 'grants|system'); } catch (e) { return _failFrom_(e); }
   try {
-    var R = _v100Ret_(), props = PropertiesService.getScriptProperties(), yk = !!String(props.getProperty('YANDEX_API_KEY') || '').trim();
+    var R = _v100Ret_(), props = _mcProps_(), yk = !!String(props.getProperty('YANDEX_API_KEY') || '').trim();
     R.forEach(function (c) { if (c.auto && c.status === 'APPROVED' && c.days) { var cat = MC_V100_CATS_.filter(function (x) { return x.id === c.id; })[0], o = _v100Old_(cat, c.days); c.due = o.rows.length; c.dueBefore = o.lim; } });
     var rcp = 0; try { rcp = _v92Rows_('Письма_Получатели_V89').length; } catch (e) {}
     var recipients = [{ who: 'Google (таблица, Диск, Apps Script, почта Gmail)', what: 'все категории — хранение и обработка', note: 'договор, страна хранения и субобработчики — подтверждает оператор' }]
@@ -168,7 +168,7 @@ function v100SetOcr(json, token) {
     var d = _mcBlJson_(json) || {};
     if (!_v100Can_(op.session)) return _v100Fail_(op, 'FORBIDDEN', 'Решение принимает ответственный оператора (право «grants» или «system»)');
     if (d.confirm !== true) return _v100Fail_(op, 'VALIDATION', 'Подтвердите галочкой');
-    PropertiesService.getScriptProperties().setProperty('MC_PD_EXTERNAL_OCR', d.on ? 'on' : 'off');
+    _mcProps_().setProperty('MC_PD_EXTERNAL_OCR', d.on ? 'on' : 'off');
     _audit_(op, 'V100_OCR', 'Свойства скрипта', 'MC_PD_EXTERNAL_OCR', null, { внешнее_распознавание: d.on ? 'включено' : 'выключено' });
     _endOp_(op); return _ok_({ external: !!d.on }, op.id);
   } catch (e) { if (op) _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }

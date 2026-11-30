@@ -101,7 +101,7 @@ function _mvRu_(st) { return MC_MV_ST_RU_[st] || st || ''; }
 function _mvLegacy_(st) { return st === 'CANCELLED' ? 'ПОГАШЕН' : st === 'REJECTED' ? 'АННУЛИРОВАН' : 'ОФОРМЛЕН'; }
 
 /* ------------------------------------------------------------- настройки ---- */
-function _mvProps_() { return PropertiesService.getScriptProperties(); }
+function _mvProps_() { return _mcProps_(); }
 function _mvCfg_() {
   var p = _mvProps_(), g = function (k) { return String(p.getProperty(k) || '').trim(); }, url = g('MERCURY_API_URL');
   var c = { url: MC_MV_URLS_[url] || url, login: g('MERCURY_LOGIN'), password: g('MERCURY_PASSWORD'), apiKey: g('MERCURY_API_KEY'), issuerId: g('MERCURY_ISSUER_ID') || g('MERCURY_ORGANIZATION_ID'),

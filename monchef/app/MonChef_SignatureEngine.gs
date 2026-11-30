@@ -142,7 +142,7 @@ function _mcFmtDt_(d) { try { return Utilities.formatDate(d instanceof Date ? d 
 function _mcFmtD_(d) { try { return d ? Utilities.formatDate(d instanceof Date ? d : new Date(d), _mcTz_(), 'dd.MM.yyyy') : ''; } catch (e) { return String(d || ''); } }
 function _mcSigVerifyUrl_(code) { var u = ''; try { u = ScriptApp.getService().getUrl() || ''; } catch (e) {} return u ? u + '?verify=' + encodeURIComponent(code) : ''; }
 function _mcSignedFolder_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('MC_SIGNED_FOLDER_ID');
+  var p = _mcProps_(), id = p.getProperty('MC_SIGNED_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var f = _docsFolder_().createFolder('Подписанные журналы'); p.setProperty('MC_SIGNED_FOLDER_ID', f.getId()); return f;
 }
@@ -155,7 +155,7 @@ function _mcSignedPdfCore_(signatureId) {
   for (var i = 1; i < v.length; i++) if (String(v[i][0]) === String(signatureId)) { row = i; break; }
   if (row < 0) throw new Error('Подпись не найдена');
   var s = v[row], j = _mcJournal_(String(s[1])); if (!j) throw new Error('Журнал не найден');
-  var rows = _mcPeriodRows_(j, s[3], s[4]), p = PropertiesService.getScriptProperties();
+  var rows = _mcPeriodRows_(j, s[3], s[4]), p = _mcProps_();
   var org = p.getProperty('ORG_NAME') || '— (свойство ORG_NAME не задано)', obj = p.getProperty('LOCATION_NAME') || '— (свойство LOCATION_NAME не задано)';
   if (typeof _mcOrg_ === 'function') { var o9 = _mcOrg_(); if (o9.name) org = _mcOrgLine_(o9); if (o9.objectName || o9.actualAddress) obj = [o9.objectName, o9.actualAddress].filter(String).join(', '); }   // ТЗ §9: из настроек организации
   var url = _mcSigVerifyUrl_(s[16]), pos = _mcSignerPosition_(s[7]);

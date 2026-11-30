@@ -23,7 +23,7 @@ var MC_SETUP_PERSIST_ = /^setup(V4[1-9]|V5[0-4]|Checklists|DisinfectantsCatalog)
   var h = 5381, src = names.map(function (n) { return n + g[n].toString(); }).join('|');
   for (var i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
   var KEY = 'mc_setup_' + (h >>> 0).toString(36), mem = null;
-  var cache = function () { try { return CacheService.getScriptCache(); } catch (e) { return null; } };
+  var cache = function () { try { return _mcCache_(); } catch (e) { return null; } };
   var doneMap = function () {
     if (mem) return mem;
     try { var c = cache(), raw = c && c.get(KEY); mem = raw ? JSON.parse(raw) : {}; } catch (e) { mem = {}; }

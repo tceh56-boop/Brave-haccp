@@ -118,7 +118,7 @@ function _v93Can_(s) {
 function _v93Cfg_() {
   var d = { minMarginPct: null, maxDiscountPct: null, minHistoryDays: 21, minObs: 3, weeks: 8, horizonDays: 3, riskMinP: 0.25, marginDropPp: 3, costRisePct: 10, revenueDropPct: 10, staffNorm: null,
     emergency: null, updatedBy: '', updatedAt: '' };
-  try { var x = JSON.parse(PropertiesService.getScriptProperties().getProperty(MC_V93_CFG_PROP_) || '{}'); Object.keys(x).forEach(function (k) { if (x[k] !== undefined) d[k] = x[k]; }); } catch (e) {}
+  try { var x = JSON.parse(_mcProps_().getProperty(MC_V93_CFG_PROP_) || '{}'); Object.keys(x).forEach(function (k) { if (x[k] !== undefined) d[k] = x[k]; }); } catch (e) {}
   var num = function (v) { var n = Number(v); return v === null || v === '' || v === undefined || !isFinite(n) ? null : n; };
   d.minMarginPct = num(d.minMarginPct); d.maxDiscountPct = num(d.maxDiscountPct); d.staffNorm = num(d.staffNorm);
   d.minHistoryDays = Math.max(21, num(d.minHistoryDays) || 21); d.minObs = Math.max(3, num(d.minObs) || 3); d.weeks = Math.min(12, Math.max(4, num(d.weeks) || 8));
@@ -994,7 +994,7 @@ function v93SaveSettings(json, token) {
     var em = cur.emergency; if (d.emergency !== undefined) em = d.emergency ? { on: true, by: who, at: new Date().toISOString() } : { on: false, by: who, at: new Date().toISOString() };
     o.emergency = em; o.updatedBy = who; o.updatedAt = new Date().toISOString();
     return _withLock_(function () {
-      PropertiesService.getScriptProperties().setProperty(MC_V93_CFG_PROP_, JSON.stringify(o));
+      _mcProps_().setProperty(MC_V93_CFG_PROP_, JSON.stringify(o));
       _audit_(op, 'V93_SETTINGS', 'Свойства', MC_V93_CFG_PROP_, { minMarginPct: cur.minMarginPct, maxDiscountPct: cur.maxDiscountPct, emergency: cur.emergency }, o); _endOp_(op);
       return _ok_({ cfg: _v93Cfg_() }, op.id);
     });

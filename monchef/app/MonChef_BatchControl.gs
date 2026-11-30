@@ -29,7 +29,7 @@ function _bcSheet_(name, head) {
   return sh;
 }
 function _bcIncomingOn_() {
-  try { return String(PropertiesService.getScriptProperties().getProperty(MC_BC_PROP_) || 'on') !== 'off'; } catch (e) { return true; }
+  try { return String(_mcProps_().getProperty(MC_BC_PROP_) || 'on') !== 'off'; } catch (e) { return true; }
 }
 function _bcToday0_() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
 function _bcExpired_(expiry) {
@@ -311,7 +311,7 @@ function mcSetIncomingControlMode(on, token) {
   try {
     var s = _requireAuth_(token, 'personnel');
     if (!s.dev) throw new Error('FORBIDDEN: 403 — только технический доступ');
-    PropertiesService.getScriptProperties().setProperty(MC_BC_PROP_, on === false || on === 'off' ? 'off' : 'on');
+    _mcProps_().setProperty(MC_BC_PROP_, on === false || on === 'off' ? 'off' : 'on');
     try { _audit_({ id: '', session: s }, 'INCOMING_CONTROL_MODE', 'Настройки', MC_BC_PROP_, null, { on: _bcIncomingOn_() }); } catch (e) {}
     return _ok_({ incomingControl: _bcIncomingOn_() });
   } catch (e) { return _failFrom_(e); }

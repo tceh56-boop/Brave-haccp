@@ -79,7 +79,7 @@ function monChefHourlyTick() { return _mcRunDue_(function (j) { return !j.everyM
 
 // Состояние планировщика: что и когда последний раз выполнялось.
 function getSchedulerStatus() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   return MC_SCHEDULE.map(function (j) {
     return { fn: j.fn, schedule: _mcDescribe_(j), lastRun: _mcPropMapGet_('MC_JOB_LAST', j.fn) || props.getProperty('MC_JOB_LAST_' + j.fn) || '',
       lastError: _mcPropMapGet_('MC_JOB_ERR', j.fn) || props.getProperty('MC_JOB_ERR_' + j.fn) || '' };
@@ -87,7 +87,7 @@ function getSchedulerStatus() {
 }
 
 function _mcRunDue_(filter) {
-  var started = Date.now(), now = new Date(), props = PropertiesService.getScriptProperties();
+  var started = Date.now(), now = new Date(), props = _mcProps_();
   var ran = [], failed = [], deferred = [];
   // раз в день — уборка служебных свойств (на случай, если их создал прежний код развёртывания)
   try { var dayKey = Utilities.formatDate(now, typeof _mcTz_ === 'function' ? _mcTz_() : 'Asia/Yekaterinburg', 'yyyyMMdd');
@@ -135,11 +135,11 @@ function _mcDescribe_(j) {
    на каждую просроченную накладную (MC_VT_ESC_…) и на каждый месяц архива (MC_V8_ARCHIVE_DONE_…) — и через несколько
    недель владелец не мог добавить свои свойства (почта, смена, организация). Теперь это по одному свойству на вид. */
 var MC_PROPS_MAX_ = 8500;   // предел значения свойства у Google — 9 КБ
-function _mcPropMapRead_(name) { try { var v = PropertiesService.getScriptProperties().getProperty(name); var o = v ? JSON.parse(v) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function _mcPropMapRead_(name) { try { var v = _mcProps_().getProperty(name); var o = v ? JSON.parse(v) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
 function _mcPropMapGet_(name, key) { var m = _mcPropMapRead_(name); return m[key] === undefined ? '' : m[key]; }
 /** value === null — удалить ключ. Перечитывает свойство перед записью (между тиками), не растёт больше предела: старые ключи уходят первыми. */
 function _mcPropMapSet_(name, key, value) {
-  var p = PropertiesService.getScriptProperties(), m = _mcPropMapRead_(name);
+  var p = _mcProps_(), m = _mcPropMapRead_(name);
   if (value === null || value === undefined) { if (!(key in m)) return; delete m[key]; } else m[key] = value;
   var keys = Object.keys(m), s = JSON.stringify(m);
   while (s.length > MC_PROPS_MAX_ && keys.length) { delete m[keys.shift()]; s = JSON.stringify(m); }
@@ -152,7 +152,7 @@ function _mcPropHash_(s) {
  *  (почта, смена, организация, «Меркурий», ключи распознавания) не трогаются. Можно выполнить из редактора:
  *  выбрать mcCleanupScriptProperties → «Выполнить»; итог — в журнале выполнения. Запускается и сама: installAllTriggers и раз в день. */
 function mcCleanupScriptProperties() {
-  var p = PropertiesService.getScriptProperties(), all = p.getProperties(), before = Object.keys(all).length, removed = { OP_SEQ: 0, MC_JOB: 0, MC_VT_ESC: 0, MC_V8_ARCHIVE_DONE: 0 };
+  var p = _mcProps_(), all = p.getProperties(), before = Object.keys(all).length, removed = { OP_SEQ: 0, MC_JOB: 0, MC_VT_ESC: 0, MC_V8_ARCHIVE_DONE: 0 };
   var tz = typeof _mcTz_ === 'function' ? _mcTz_() : 'Asia/Yekaterinburg', today = Utilities.formatDate(new Date(), tz, 'yyyyMMdd');
   var last = _mcPropMapRead_('MC_JOB_LAST'), err = _mcPropMapRead_('MC_JOB_ERR'), esc = _mcPropMapRead_('MC_VT_ESC'), arc = _mcPropMapRead_('MC_V8_ARCHIVE_DONE');
   var seq = String(all['OP_SEQ'] || ''), sm = /^(\d{8}):(\d+)$/.exec(seq), seqToday = sm && sm[1] === today ? parseInt(sm[2], 10) : 0, del = [];

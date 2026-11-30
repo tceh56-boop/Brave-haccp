@@ -143,7 +143,7 @@ function mcGateSession_() { return _MC_GATE_SESSION; }
         try {
           var raw = JSON.stringify([name, session.user_id || session.name || '', mask(args, ti)]);
           key = 'mc_gate_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8));
-          cache = CacheService.getScriptCache();
+          cache = _mcCache_();
           // повтор подавляется, только если это ПОДРЯД тот же вызов того же сотрудника (двойное нажатие);
           // «назначить → снять → назначить» за 15 с выполняется полностью (этап 10.7)
           var lk = 'mc_gate_last_' + String(session.user_id || session.name || '').slice(0, 60);

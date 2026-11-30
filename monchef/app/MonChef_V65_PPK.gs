@@ -362,7 +362,7 @@ function v65PpkPdf(ppkId, token) {
     _audit_(op, 'V65_PDF', 'ППК', ppkId, null, { fileId: f.fileId, sha256: f.sha256, draft: true }); _endOp_(op); f.approved = false; return _ok_(f, op.id);
   } catch (e) { _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }
 }
-function _v65Folder_() { var pr = PropertiesService.getScriptProperties(), id = pr.getProperty('MC_PPK_FOLDER_ID'); if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} } var f = _docsFolder_().createFolder('ППК'); pr.setProperty('MC_PPK_FOLDER_ID', f.getId()); return f; }
+function _v65Folder_() { var pr = _mcProps_(), id = pr.getProperty('MC_PPK_FOLDER_ID'); if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} } var f = _docsFolder_().createFolder('ППК'); pr.setProperty('MC_PPK_FOLDER_ID', f.getId()); return f; }
 /** Утвердить: только «На проверке» и только при пройденной проверке полноты; выпускается PDF с хешем. */
 function v65Approve(json, token) {
   var op = null; try { op = _beginOp_(token, 'ppk_approve', 'V65_APPROVE', 'ППК', null, null); } catch (e) { return _failFrom_(e); }
@@ -403,7 +403,7 @@ function v65Activate(ppkId, token) {
       _v65Objs_('PPK').forEach(function (x) { if (x.PPKID === p.PPKID || x.Status !== 'ACTIVE') return; var to = _v64Date_(x.DateTo);
         if (!to || to >= from) { _v65SetCell_('PPK', x._row, 'Status', 'ARCHIVED'); _v65SetCell_('PPK', x._row, 'DateTo', new Date(from.getTime() - 86400000)); _v65Approval_(x.PPKID, 'Архивирование', 'ARCHIVED', 'заменена версией ' + p.Version, op); archived.push(x.PPKID); } });
       _v65SetCell_('PPK', p._row, 'Status', 'ACTIVE'); _v65Approval_(ppkId, 'Ввод в действие', 'ACTIVE', archived.length ? 'в архив: ' + archived.join(', ') : '', op);
-      PropertiesService.getScriptProperties().setProperty('MC_ORG_PPK', String(ppkId));
+      _mcProps_().setProperty('MC_ORG_PPK', String(ppkId));
       var sch = _v65BuildSchedule_(ppkId, null, null);
       _audit_(op, 'V65_ACTIVATE', 'ППК', ppkId, 'APPROVED', { status: 'ACTIVE', archived: archived, schedule: sch.created }); _endOp_(op);
       return _ok_({ ppkId: ppkId, status: 'ACTIVE', archived: archived, scheduleCreated: sch.created }, op.id);

@@ -31,14 +31,14 @@ function v35SetOrganization(json,token){var op=null;try{op=_beginOp_(token,'hacc
     if(d.inn&&!/^\d{10}(\d{2})?$/.test(String(d.inn).trim())){_endOp_(op,'FAILED');return _fail_('VALIDATION','ИНН — 10 или 12 цифр',op.id);}
     _v35Init_();if(!_v35Rows_(MC_V35.DOC).some(function(x){return String(x[0])===String(d.documentId);})){_endOp_(op,'FAILED');return _fail_('NOT_FOUND','Документ ППК не найден',op.id);}
     var org={name:name,inn:String(d.inn||'').trim(),address:String(d.address||'').trim()};
-    PropertiesService.getScriptProperties().setProperty('MC_PPK_ORG_'+d.documentId,JSON.stringify(org));
+    _mcProps_().setProperty('MC_PPK_ORG_'+d.documentId,JSON.stringify(org));
     var active=_v35Rows_(MC_V35.DOC).some(function(x){return String(x[0])===String(d.documentId)&&String(x[4])==='ACTIVE';});
     if(active)_v35ApplyOrganization_(d.documentId);
     _audit_(op,'V35_ORG','COMPLIANCE_DOCUMENT',d.documentId,null,org);_endOp_(op);
     return _ok_({documentId:d.documentId,organization:org,inHeader:active},op.id);
   }catch(e){_endOp_(op,'FAILED');return _failFrom_(e,op&&op.id);}}
 function _v35ApplyOrganization_(documentId){
-  var p=PropertiesService.getScriptProperties(),o=null;
+  var p=_mcProps_(),o=null;
   if(p.getProperty('MC_ORG_SETTINGS')){p.setProperty('MC_ORG_PPK',String(documentId));return true;}   // реквизиты ведутся в «Настройки → Организация» (ТЗ §9) — ППК их не переписываетtry{o=JSON.parse(p.getProperty('MC_PPK_ORG_'+documentId)||'null');}catch(e){}
   if(!o||!o.name)return false;
   p.setProperty('MC_ORG_NAME',o.name);p.setProperty('ORG_NAME',o.name);p.setProperty('MC_ORG_INN',o.inn||'');p.setProperty('MC_ORG_ADDRESS',o.address||'');p.setProperty('MC_ORG_PPK',String(documentId));

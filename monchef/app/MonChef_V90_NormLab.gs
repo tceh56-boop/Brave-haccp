@@ -114,8 +114,8 @@ var MC_V90_DS_PROFILES_ = {
   NONE: { ru: 'не применяется', ref: '', required: false }
 };
 function _v90DsProfile_() {
-  var code = ''; try { code = String(PropertiesService.getScriptProperties().getProperty(MC_V90_DS_PROP_) || ''); } catch (e) {}
-  var p = MC_V90_DS_PROFILES_[code], why = ''; try { why = String(PropertiesService.getScriptProperties().getProperty(MC_V90_DS_PROP_ + '_REASON') || ''); } catch (e) {}
+  var code = ''; try { code = String(_mcProps_().getProperty(MC_V90_DS_PROP_) || ''); } catch (e) {}
+  var p = MC_V90_DS_PROFILES_[code], why = ''; try { why = String(_mcProps_().getProperty(MC_V90_DS_PROP_ + '_REASON') || ''); } catch (e) {}
   if (!p) return { code: '', ru: 'профиль не задан', required: true, ref: '', start: 'TAKEN', reason: '',
     text: 'Профиль предприятия не задан — проба требуется, как раньше. В СанПиН 2.3/2.4.4282-26 суточная проба предусмотрена для медицинских организаций и организаций социального обслуживания (п. 56 подп. 4, 12), организованных детских коллективов (п. 59 подп. 10) и детских лагерей палаточного типа (п. 65 подп. 3). Укажите профиль или закрепите пробы в ППК.' };
   return { code: code, ru: p.ru, required: p.required, ref: p.ref, start: p.start || 'TAKEN', reason: why,
@@ -178,7 +178,7 @@ function v90SetSampleProfile(json, token) {
     if (!MC_V90_DS_PROFILES_[code]) { _endOp_(op, 'FAILED'); return _fail_('VALIDATION', 'Выберите профиль', op.id); }
     if ((code === 'NONE' || code === 'PPK') && why.length < 10) { _endOp_(op, 'FAILED'); return _fail_('VALIDATION', code === 'NONE' ? 'Укажите, почему суточные пробы не применяются (вид деятельности, решение по ППК)' : 'Укажите основание в ППК (раздел, пункт, дата утверждения)', op.id); }
     if (d.confirm !== true) { _endOp_(op, 'FAILED'); return _fail_('CONFIRM_REQUIRED', 'Подтвердите профиль: от него зависит запрет выдачи партии без пробы', op.id); }
-    var P = PropertiesService.getScriptProperties(), was = _v90DsProfile_();
+    var P = _mcProps_(), was = _v90DsProfile_();
     P.setProperty(MC_V90_DS_PROP_, code); P.setProperty(MC_V90_DS_PROP_ + '_REASON', why);
     var now = _v90DsProfile_();
     _audit_(op, 'V90_SAMPLE_PROFILE', 'Суточные пробы', code, { profile: was.code, reason: was.reason }, { profile: code, reason: why, required: now.required, ref: now.ref });

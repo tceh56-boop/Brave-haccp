@@ -55,7 +55,7 @@ var MC_V78_VIEW_ = 'documents|haccp|system', MC_V78_SETUP_ = 'system|archive|doc
 // поэтому подстановка срабатывает до любого обработчика (одно чтение свойств).
 function _v78ApplyIds_() {
   try {
-    var p = PropertiesService.getScriptProperties().getProperties();
+    var p = _mcProps_().getProperties();
     if (p.MC_FOLDER_ttk) TTK_FOLDER_ID = p.MC_FOLDER_ttk;
     if (p.MC_FOLDER_photos) PHOTO_FOLDER_ID = p.MC_FOLDER_photos;
     if (p.MC_FOLDER_banquets) BLANKS_FOLDER_ID = p.MC_FOLDER_banquets;
@@ -65,7 +65,7 @@ function _v78ApplyIds_() {
 _v78ApplyIds_();
 
 function _v78Dir_(key) { for (var i = 0; i < MC_V78_DIRS_.length; i++) if (MC_V78_DIRS_[i][0] === key) return MC_V78_DIRS_[i]; return null; }
-function _v78Props_() { return PropertiesService.getScriptProperties(); }
+function _v78Props_() { return _mcProps_(); }
 function _v78Open_(id) { if (!id) return null; try { var f = DriveApp.getFolderById(String(id)); return f && !(f.isTrashed && f.isTrashed()) ? f : null; } catch (e) { return null; } }
 function _v78Konst_(name) { try { return { TTK_FOLDER_ID: TTK_FOLDER_ID, PHOTO_FOLDER_ID: PHOTO_FOLDER_ID, BLANKS_FOLDER_ID: BLANKS_FOLDER_ID, INVOICES_FOLDER_ID: INVOICES_FOLDER_ID }[name] || ''; } catch (e) { return ''; } }
 function _v78ByName_(name) { if (!name) return null; try { var it = DriveApp.getFoldersByName(name); while (it.hasNext()) { var f = it.next(); if (!(f.isTrashed && f.isTrashed())) return f; } } catch (e) {} return null; }

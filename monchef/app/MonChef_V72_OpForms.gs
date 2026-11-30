@@ -579,7 +579,7 @@ function v72Create(json, token) {
   } catch (e) { if (op) _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }
 }
 function _v72Folder_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty(MC_V72.FOLDER_PROP);
+  var p = _mcProps_(), id = p.getProperty(MC_V72.FOLDER_PROP);
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var f = _docsFolder_().createFolder('Документы ОП (унифицированные формы)'); p.setProperty(MC_V72.FOLDER_PROP, f.getId()); return f;
 }

@@ -19,7 +19,7 @@ function _dsSheet_() { return _bcSheet_(MC_DS_SHEET_, MC_DS_HEAD_); }
 function _dsCfg_() {
   var c = {}; Object.keys(MC_DS_DEFAULTS_).forEach(function (k) { c[k] = MC_DS_DEFAULTS_[k]; });
   try {
-    var p = PropertiesService.getScriptProperties().getProperty('MC_DAILY_SAMPLE_CFG');
+    var p = _mcProps_().getProperty('MC_DAILY_SAMPLE_CFG');
     if (p) { var o = JSON.parse(p); Object.keys(o).forEach(function (k) { if (isFinite(Number(o[k]))) c[k] = Number(o[k]); }); }
   } catch (e) {}
   return c;

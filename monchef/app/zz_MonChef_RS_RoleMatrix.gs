@@ -40,7 +40,7 @@ function _rsRmRows_(name, head) {
 /** Правки директора: {custom:[{role, base, description}], rules:{роль:{право: true|false}}} — из кэша или листов. */
 function _rsRmLoad_(fresh) {
   var c = null;
-  if (!fresh) { try { c = CacheService.getScriptCache(); var hit = c.get(MC_RS_RM_CACHE_); if (hit) return JSON.parse(hit); } catch (e) {} }
+  if (!fresh) { try { c = _mcCache_(); var hit = c.get(MC_RS_RM_CACHE_); if (hit) return JSON.parse(hit); } catch (e) {} }
   var out = { custom: [], rules: {} };
   try {
     _rsRmRows_(MC_RS_RC_SHEET_, MC_RS_RC_HEAD_).forEach(function (r) { if (String(r['Статус']) === 'ACTIVE') out.custom.push({ role: String(r['Роль']), base: String(r['Основа']), description: String(r['Описание'] || '') }); });
@@ -49,7 +49,7 @@ function _rsRmLoad_(fresh) {
       var role = String(r['Роль']); (out.rules[role] = out.rules[role] || {})[String(r['Право'])] = r['Разрешено'] === true || String(r['Разрешено']) === 'true';
     });
   } catch (e) {}
-  try { (c || CacheService.getScriptCache()).put(MC_RS_RM_CACHE_, JSON.stringify(out), 21600); } catch (e) {}
+  try { (c || _mcCache_()).put(MC_RS_RM_CACHE_, JSON.stringify(out), 21600); } catch (e) {}
   return out;
 }
 /** Наложить правки на карты ролей (от снимка по умолчанию — повторное применение не накапливает изменения). */
@@ -74,7 +74,7 @@ function _rsRmApply_(o) {
   });
 }
 (function () { try { _rsRmApply_(_rsRmLoad_(false)); } catch (e) {} })();
-function _rsRmChanged_() { try { CacheService.getScriptCache().remove(MC_RS_RM_CACHE_); } catch (e) {} try { _mcRbDrop_(); } catch (e) {} _rsRmApply_(_rsRmLoad_(true)); }
+function _rsRmChanged_() { try { _mcCache_().remove(MC_RS_RM_CACHE_); } catch (e) {} try { _mcRbDrop_(); } catch (e) {} _rsRmApply_(_rsRmLoad_(true)); }
 
 /** Редактор: права (по разделам), роли с правами сейчас и по умолчанию, история. */
 function rsRolesGet(json, token) {

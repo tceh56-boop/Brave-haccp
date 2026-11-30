@@ -97,7 +97,7 @@ function _v80PrevControl_() {
 
 /* ---------------- 3. сроки годности: только истекающие ---------------- */
 function _v80RotDays_() {
-  var n = parseInt(PropertiesService.getScriptProperties().getProperty('MC_ROTATION_DAYS') || '1', 10);
+  var n = parseInt(_mcProps_().getProperty('MC_ROTATION_DAYS') || '1', 10);
   return isFinite(n) ? Math.max(0, Math.min(7, n)) : 1;
 }
 /** Порог вопросов J05 (дней до конца срока, 0–7): {days}. Ответственный за ХАССП. */
@@ -106,7 +106,7 @@ function v80SetRotationDays(days, token) {
   try { op = _beginOp_(token, 'haccp|system', 'ROTATION_DAYS_SET', 'Журналы', 'J05', null); } catch (e) { return _failFrom_(e); }
   try {
     var n = parseInt(days, 10); if (!(n >= 0 && n <= 7)) { _endOp_(op, 'FAILED'); return _fail_('VALIDATION', 'Порог — от 0 до 7 дней', op.id); }
-    var old = _v80RotDays_(); PropertiesService.getScriptProperties().setProperty('MC_ROTATION_DAYS', String(n));
+    var old = _v80RotDays_(); _mcProps_().setProperty('MC_ROTATION_DAYS', String(n));
     _audit_(op, 'ROTATION_DAYS_SET', 'Журналы', 'J05', { days: old }, { days: n });
     _endOp_(op); return _ok_({ days: n }, op.id);
   } catch (e) { if (op) _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }

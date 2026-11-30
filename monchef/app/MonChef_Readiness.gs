@@ -208,13 +208,13 @@ function _mcReadinessRecord_(s) {
         r.counts.MISSING_EVIDENCE, r.counts.NOT_APPLICABLE, JSON.stringify(r.items.map(function (x) { return [x.id, x.status, x.evidence.slice(0, 3)]; })).slice(0, 45000)]);
     } catch (e) {}
     r.runId = id;
-    try { CacheService.getScriptCache().put('mc_ready_v1', JSON.stringify(r), 600); } catch (e) {}
+    try { _mcCache_().put('mc_ready_v1', JSON.stringify(r), 600); } catch (e) {}
     return r;
 }
 /** Для главного экрана: последний результат (не старше 10 минут) или новый расчёт. */
 function _mcReadinessCached_() {
-  try { var c = CacheService.getScriptCache().get('mc_ready_v1'); if (c) return JSON.parse(c); } catch (e) {}
+  try { var c = _mcCache_().get('mc_ready_v1'); if (c) return JSON.parse(c); } catch (e) {}
   var r = _mcReadinessCompute_();
-  try { CacheService.getScriptCache().put('mc_ready_v1', JSON.stringify(r), 600); } catch (e) {}
+  try { _mcCache_().put('mc_ready_v1', JSON.stringify(r), 600); } catch (e) {}
   return r;
 }

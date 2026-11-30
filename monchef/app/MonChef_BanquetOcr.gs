@@ -607,7 +607,7 @@ function _bqgPromptRows_() {
 
 /** Один вызов YandexGPT с повторами. Возвращает {obj, raw, calls, error}. Ключ в журнал не пишется. */
 function _bqgCall_(sys, user, key, folder, maxTokens, check) {
-  var model = String(PropertiesService.getScriptProperties().getProperty('BANQUET_GPT_MODEL') || 'yandexgpt/latest');
+  var model = String(_mcProps_().getProperty('BANQUET_GPT_MODEL') || 'yandexgpt/latest');
   var calls = 0, lastErr = '', raw = '';
   for (var a = 0; a <= BQG_.RETRIES; a++) {
     if (a) Utilities.sleep(a * 1500);

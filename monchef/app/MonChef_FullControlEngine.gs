@@ -44,7 +44,7 @@ function _mcRulesSheet_() {
 }
 
 function _mcPackageFolder_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var id = props.getProperty('MC_INSPECTION_PACKAGE_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var it = DriveApp.getFoldersByName(MC_PACKAGE_FOLDER);

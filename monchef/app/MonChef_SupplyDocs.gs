@@ -30,7 +30,7 @@ function _sdRows_(name, head) {
   for (var i = 1; i < v.length; i++) if (v[i][0]) { var o = { _row: i + 1 }; head.forEach(function (h, j) { o[h] = v[i][j] instanceof Date ? _bcDate_(v[i][j]) : v[i][j]; }); o._raw = v[i]; out.push(o); }
   return out;
 }
-function _sdVetOn_() { try { return String(PropertiesService.getScriptProperties().getProperty('MC_REQUIRES_VET_DOCUMENT') || 'on') !== 'off'; } catch (e) { return true; } }
+function _sdVetOn_() { try { return String(_mcProps_().getProperty('MC_REQUIRES_VET_DOCUMENT') || 'on') !== 'off'; } catch (e) { return true; } }
 function _sdDate_(x) { if (!x) return null; var d = x instanceof Date ? x : _parseDate_(String(x)); return d && !isNaN(d) ? d : null; }
 function _sdToday0_() { var t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); }
 /** Продукт подконтролен ветнадзору? (решение ответственного в «Ветконтроль_Продукты»; последняя запись) */

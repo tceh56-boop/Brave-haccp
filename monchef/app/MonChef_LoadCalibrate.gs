@@ -41,8 +41,8 @@ function mcLoadCalibrate() {
   finally { try { if (tmp) ss.deleteSheet(tmp); } catch (e2) { out.запись.удалить_лист_вручную = NAME; } }
   // общая блокировка, свойства, кэш
   try { var lk = []; for (var q = 0; q < 3; q++) lk.push(ms(function () { var l = LockService.getScriptLock(); l.waitLock(30000); l.releaseLock(); })); out.прочее.блокировка = med(lk); } catch (e3) { out.прочее.блокировка = 'занята: ' + e3; }
-  var pr = []; for (var p = 0; p < 5; p++) pr.push(ms(function () { PropertiesService.getScriptProperties().getProperty('SHIFT_START'); })); out.прочее.свойство = med(pr);
-  var ch = []; for (var c = 0; c < 5; c++) ch.push(ms(function () { CacheService.getScriptCache().get('mc_calib_probe'); })); out.прочее.кэш = med(ch);
+  var pr = []; for (var p = 0; p < 5; p++) pr.push(ms(function () { _mcProps_().getProperty('SHIFT_START'); })); out.прочее.свойство = med(pr);
+  var ch = []; for (var c = 0; c < 5; c++) ch.push(ms(function () { _mcCache_().get('mc_calib_probe'); })); out.прочее.кэш = med(ch);
   // для модели: секунды на одно обращение
   var reads = Object.keys(out.чтение).map(function (n) { return out.чтение[n].первое; });
   out.модель = { r: (med(reads) || 0) / 1000, w: (out.запись.строка_сразу || 0) / 1000, wbuf: (out.запись.строка_пачкой_10_на_строку || 0) / 1000,

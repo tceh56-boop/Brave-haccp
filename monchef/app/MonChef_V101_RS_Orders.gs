@@ -24,7 +24,7 @@ var MC_RS_DEPT_RU_ = { KITCHEN: 'кухня', BAR: 'бар' };
 
 /* ---------------- справочники ---------------- */
 function _rsCourses_() {
-  try { var x = JSON.parse(PropertiesService.getScriptProperties().getProperty('MC_RS_COURSES') || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {}
+  try { var x = JSON.parse(_mcProps_().getProperty('MC_RS_COURSES') || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {}
   return MC_RS_COURSES_DEFAULT_;
 }
 /** Курсы предприятия: [{n, name}], от 1 до 9 курсов. Право hall_manage. */
@@ -34,7 +34,7 @@ function rsCoursesSave(json, token) {
     if (!l.length || l.length > 9) return { fail: ['VALIDATION', 'Курсов — от 1 до 9'] };
     var out = l.map(function (x, i) { return { n: i + 1, name: _rsS_(x && x.name).slice(0, 40) }; });
     if (out.some(function (x) { return !x.name; })) return { fail: ['VALIDATION', 'У каждого курса — название'] };
-    var before = _rsCourses_(); PropertiesService.getScriptProperties().setProperty('MC_RS_COURSES', JSON.stringify(out));
+    var before = _rsCourses_(); _mcProps_().setProperty('MC_RS_COURSES', JSON.stringify(out));
     return { data: out, audit: { action: 'RS_COURSES_SAVED', entity: 'Курсы', id: '', before: before, after: out } };
   });
 }

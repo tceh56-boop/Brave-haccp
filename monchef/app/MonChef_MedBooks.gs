@@ -31,7 +31,7 @@ function setupMedBooks() {
 }
 
 function _medMonths_(key) {
-  var v = parseInt(PropertiesService.getScriptProperties().getProperty(key), 10);
+  var v = parseInt(_mcProps_().getProperty(key), 10);
   return v > 0 ? v : 12;
 }
 // Дата из ячейки или строки «дд.мм.гггг» / «гггг-мм-дд»; иначе null

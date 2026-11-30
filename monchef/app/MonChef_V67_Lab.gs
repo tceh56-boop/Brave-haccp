@@ -54,7 +54,7 @@ function _v67File_(dataUrl, name) {
   var m = /^data:([^;]+);base64,(.+)$/.exec(String(dataUrl)); if (!m) throw new Error('VALIDATION: файл не распознан (нужен PDF или фото)');
   if (!/^(application\/pdf|image\/(jpeg|png))$/.test(m[1])) throw new Error('VALIDATION: протокол — PDF, JPEG или PNG');
   var bytes = Utilities.base64Decode(m[2]); if (bytes.length > 15 * 1024 * 1024) throw new Error('VALIDATION: файл больше 15 МБ');
-  var pr = PropertiesService.getScriptProperties(), id = pr.getProperty('MC_LAB_FOLDER_ID'), folder = null;
+  var pr = _mcProps_(), id = pr.getProperty('MC_LAB_FOLDER_ID'), folder = null;
   if (id) { try { folder = DriveApp.getFolderById(id); } catch (e) {} }
   if (!folder) { folder = _docsFolder_().createFolder('Лаборатория'); pr.setProperty('MC_LAB_FOLDER_ID', folder.getId()); }
   var f = folder.createFile(Utilities.newBlob(bytes, m[1], name));

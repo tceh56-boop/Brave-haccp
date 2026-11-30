@@ -156,14 +156,14 @@ function _v87Cards_(ctx) {
   var rank = MC_V87_RANK_;
   cards.sort(function (a, b) { var r = rank[a.group] - rank[b.group]; if (r) return r; if (!!b.critical !== !!a.critical) return b.critical ? 1 : -1; return String(a.due || '99:99').localeCompare(String(b.due || '99:99')); });
   var sum = {}; MC_V87_GROUPS_.forEach(function (g) { sum[g] = cards.filter(function (c) { return c.group === g; }).length; });
-  try { CacheService.getScriptCache().put('v87n|' + ctx.me, String(sum.overdue + sum.error + sum.now + sum.prep) + '|' + sum.overdue, 60); } catch (e) {}
+  try { _mcCache_().put('v87n|' + ctx.me, String(sum.overdue + sum.error + sum.now + sum.prep) + '|' + sum.overdue, 60); } catch (e) {}
   return { cards: cards, summary: sum, errors: errors };
 }
 function _v87CountCached_(ctx) {
-  try { var c = CacheService.getScriptCache().get('v87n|' + ctx.me); if (c) { var p = String(c).split('|'); return { open: Number(p[0]) || 0, overdue: Number(p[1]) || 0 }; } } catch (e) {}
+  try { var c = _mcCache_().get('v87n|' + ctx.me); if (c) { var p = String(c).split('|'); return { open: Number(p[0]) || 0, overdue: Number(p[1]) || 0 }; } } catch (e) {}
   var x = _v87Cards_(ctx); return { open: x.summary.overdue + x.summary.error + x.summary.now + x.summary.prep, overdue: x.summary.overdue };
 }
-function _v87Forget_(who) { try { if (who) CacheService.getScriptCache().remove('v87n|' + who); } catch (e) {} }
+function _v87Forget_(who) { try { if (who) _mcCache_().remove('v87n|' + who); } catch (e) {} }
 
 /** «Моя смена»: все карточки сотрудника по разделам. */
 function v87ShiftData(token) {

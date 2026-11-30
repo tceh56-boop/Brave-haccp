@@ -23,7 +23,7 @@ var MC_V88_GO_ = 'Go_Лист_V88', MC_V88_GO_HEAD_ = ['Дата', 'Сформи
 
 function _v88R2_(x) { return Math.round((Number(x) || 0) * 100) / 100; }
 function _v88R3_(x) { return Math.round((Number(x) || 0) * 1000) / 1000; }
-function _v88Prop_(k, d, lo, hi) { try { var n = parseInt(PropertiesService.getScriptProperties().getProperty(k), 10); return n >= lo && n <= hi ? n : d; } catch (e) { return d; } }
+function _v88Prop_(k, d, lo, hi) { try { var n = parseInt(_mcProps_().getProperty(k), 10); return n >= lo && n <= hi ? n : d; } catch (e) { return d; } }
 function _v88PrepDays_() { return _v88Prop_(MC_V88_PREP_PROP_, 1, 1, 7); }
 function _v88ExpDays_() { return _v88Prop_(MC_V88_EXP_PROP_, 3, 1, 14); }
 function _v88Boss_(s) { if (!s || s.dev) return false; var r = _mcRbNormRole_(s.role); return ['S', 'SS', 'D'].some(function (k) { return MC_RB_J_[k] === r; }); }
@@ -438,7 +438,7 @@ function v88Settings(json, token) {
   try { op = _beginOp_(token, '', 'SHIFT_STOCK_SETTINGS', 'Склад', null, null); } catch (e) { return _failFrom_(e); }
   try {
     if (!_v88Boss_(op.session)) { _endOp_(op, 'FAILED'); return _fail_('FORBIDDEN', 'Настройки меняют шеф-повар, су-шеф, директор', op.id); }
-    var d = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}), e = parseInt(d.expDays, 10), p = parseInt(d.prepDays, 10), P = PropertiesService.getScriptProperties();
+    var d = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}), e = parseInt(d.expDays, 10), p = parseInt(d.prepDays, 10), P = _mcProps_();
     if (!(e >= 1 && e <= 14) || !(p >= 1 && p <= 7)) { _endOp_(op, 'FAILED'); return _fail_('VALIDATION', 'Срок — от 1 до 14 дней; запас заготовок — от 1 до 7 дней', op.id); }
     var was = { expDays: _v88ExpDays_(), prepDays: _v88PrepDays_() }; P.setProperty(MC_V88_EXP_PROP_, String(e)); P.setProperty(MC_V88_PREP_PROP_, String(p));
     _audit_(op, 'SHIFT_STOCK_SETTINGS', 'Склад', null, was, { expDays: e, prepDays: p });

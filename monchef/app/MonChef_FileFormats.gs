@@ -37,7 +37,7 @@ function _mcFileKind_(file) {
 var MC_FMT_RU_ = { sheet: 'Google Таблица', toSheet: 'Excel/ODS', csv: 'CSV', doc: 'Google Документ', toDoc: 'Word/ODT/RTF', pdf: 'PDF', txt: 'текст', xls: '.xls (двоичный)' };
 
 function _mcTmpFolder_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('MC_TMP_FOLDER_ID');
+  var p = _mcProps_(), id = p.getProperty('MC_TMP_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var f = _docsFolder_().createFolder('Служебное — временные копии для разбора'); p.setProperty('MC_TMP_FOLDER_ID', f.getId()); return f;
 }

@@ -26,10 +26,68 @@ var SHEET_ID        = '1yCYIBLdGHCpclL_NgpoX5Hf9zDy7MdLL7tBENjsdPNQ'; // «Mon C
  *  MonChef_InstallConfig.gs (пишет установщик: MC_INSTALL_SHEET_ID_). Константа SHEET_ID выше — запасная: при ней система работает,
  *  но показывает предупреждение «таблица задана в коде». Прежние установщики, которые подставляют ID в Code.gs, продолжают работать. */
 var _MC_SHEET_ID_ = null;
+
+/* ==========================================================================
+   ПИЛОТ (неделя 2): ПРЕДПРИЯТИЯ (TENANT).
+   Собственность Слепцова Дениса Владимировича. Разработчик кода — Слепцов Денис Владимирович.
+   Режим включает свойство скрипта MC_ADMIN_SHEET_ID (таблица «MonChef Admin»). Без него — прежний режим одной установки.
+   В режиме предприятий:
+     • таблица данных берётся ТОЛЬКО из сессии (предприятие входа); запасной таблицы нет — без предприятия запрос отклоняется;
+     • настройки (свойства скрипта) и кэш — с префиксом предприятия «T.<id>.»; общие на проект — только системные ключи;
+     • реестр, вход по коду предприятия, отключение — zz_MonChef_Pilot_Tenancy.gs.
+   ========================================================================== */
+var _MC_TENANT_ = null, _MC_ADMIN_ID_ = null;
+function _mcAdminId_() {
+  if (_MC_ADMIN_ID_ === null) { try { _MC_ADMIN_ID_ = String(PropertiesService.getScriptProperties().getProperty('MC_ADMIN_SHEET_ID') || '').trim(); } catch (e) { _MC_ADMIN_ID_ = ''; } }
+  return _MC_ADMIN_ID_;
+}
+function _mcMulti_() { return !!_mcAdminId_(); }
+function _mcTenantId_() { return _MC_TENANT_ ? String(_MC_TENANT_.id) : ''; }
+// общие на проект: реестр, соль ПИН, технический доступ, ключи внешних сервисов, очередь обхода предприятий расписанием
+var MC_GLOBAL_PROP_RE_ = /^(MC_ADMIN_|PIN_SALT$|MC_DEV_PIN_HASH$|YANDEX_|BANQUET_GPT|MC_TICK_RR$|SPREADSHEET_ID$|ENVIRONMENT$)/;
+// общие ключи кэша: сессии (ключ случайный), одноразовые билеты, счётчики подбора ПИН
+var MC_GLOBAL_CACHE_RE_ = /^(mc_sess_|mc_lt_|mc_pin_|pin_attempts_)/;
+function _mcTKey_(k, re) { k = String(k); return _MC_TENANT_ && !re.test(k) ? 'T.' + _MC_TENANT_.id + '.' + k : k; }
+/** Свойства скрипта с учётом предприятия (в режиме одной установки — как раньше). */
+function _mcProps_() {
+  var p = PropertiesService.getScriptProperties(); if (!_MC_TENANT_) return p;
+  var pre = 'T.' + _MC_TENANT_.id + '.', K = function (k) { return _mcTKey_(k, MC_GLOBAL_PROP_RE_); }, o = {};
+  o.getProperty = function (k) { return p.getProperty(K(k)); };
+  o.setProperty = function (k, v) { p.setProperty(K(k), v); return o; };
+  o.deleteProperty = function (k) { p.deleteProperty(K(k)); return o; };
+  o.getProperties = function () { var all = p.getProperties(), r = {}; Object.keys(all).forEach(function (k) { if (k.indexOf(pre) === 0) r[k.slice(pre.length)] = all[k]; else if (!/^T\./.test(k) && MC_GLOBAL_PROP_RE_.test(k)) r[k] = all[k]; }); return r; };
+  o.getKeys = function () { return Object.keys(o.getProperties()); };
+  o.setProperties = function (m) { var x = {}; Object.keys(m || {}).forEach(function (k) { x[K(k)] = m[k]; }); p.setProperties(x); return o; };   // «удалить остальные» не поддерживается: стёрло бы чужие предприятия
+  o.deleteAllProperties = function () { Object.keys(p.getProperties()).forEach(function (k) { if (k.indexOf(pre) === 0) p.deleteProperty(k); }); return o; };
+  return o;
+}
+/** Кэш скрипта с учётом предприятия. */
+function _mcCache_() {
+  var c = CacheService.getScriptCache(); if (!_MC_TENANT_) return c;
+  var K = function (k) { return _mcTKey_(k, MC_GLOBAL_CACHE_RE_); }, o = {};
+  o.get = function (k) { return c.get(K(k)); };
+  o.put = function (k, v, t) { return t === undefined ? c.put(K(k), v) : c.put(K(k), v, t); };
+  o.remove = function (k) { return c.remove(K(k)); };
+  o.removeAll = function (ks) { return c.removeAll((ks || []).map(K)); };
+  o.getAll = function (ks) { var m = c.getAll((ks || []).map(K)) || {}, r = {}; (ks || []).forEach(function (k) { if (m[K(k)] !== undefined) r[k] = m[K(k)]; }); return r; };
+  o.putAll = function (m, t) { var x = {}; Object.keys(m || {}).forEach(function (k) { x[K(k)] = m[k]; }); return t === undefined ? c.putAll(x) : c.putAll(x, t); };
+  return o;
+}
+/** Войти в предприятие на время выполнения: сброс всех кэшей выполнения прежнего предприятия. */
+function _mcTenantSet_(t) {
+  _MC_TENANT_ = t || null; _MC_SHEET_ID_ = null; _BOOK_CACHE_ = null;
+  try { _MC_RB_EMP_ = null; _MC_RB_GR_ = null; } catch (e) {}
+  try { _MC_PID_CACHE_ = null; } catch (e) {}
+  try { if (typeof _mcTenantResetHooks_ === 'function') _mcTenantResetHooks_(); } catch (e) {}
+}
 function _mcSheetIdInfo_() {
   if (_MC_SHEET_ID_) return _MC_SHEET_ID_;
+  if (_mcMulti_()) {   // пилот: только таблица предприятия из сессии, запасной нет
+    if (!_MC_TENANT_ || !_MC_TENANT_.sheetId) throw new Error('AUTH_REQUIRED: предприятие не определено — войдите заново');
+    return (_MC_SHEET_ID_ = { id: String(_MC_TENANT_.sheetId), src: 'TENANT', bad: '' });
+  }
   var ok = function (x) { return /^[A-Za-z0-9_-]{25,}$/.test(String(x || '')); }, id = '', src = '', bad = '';
-  try { var p = String(PropertiesService.getScriptProperties().getProperty('MC_SHEET_ID') || '').trim(); if (ok(p)) { id = p; src = 'PROPERTY'; } else if (p) bad = 'свойство MC_SHEET_ID не похоже на ID таблицы — не используется'; } catch (e) {}
+  try { var p = String(_mcProps_().getProperty('MC_SHEET_ID') || '').trim(); if (ok(p)) { id = p; src = 'PROPERTY'; } else if (p) bad = 'свойство MC_SHEET_ID не похоже на ID таблицы — не используется'; } catch (e) {}
   if (!id && typeof MC_INSTALL_SHEET_ID_ !== 'undefined' && ok(MC_INSTALL_SHEET_ID_)) { id = String(MC_INSTALL_SHEET_ID_); src = 'INSTALL_CONFIG'; }
   if (!id) { id = SHEET_ID; src = 'CODE'; }
   return (_MC_SHEET_ID_ = { id: id, src: src, bad: bad });
@@ -50,7 +108,7 @@ var _MC_TZ_ = null;
 function _mcTz_() {
   if (_MC_TZ_) return _MC_TZ_;
   var tz = '';
-  try { tz = String(PropertiesService.getScriptProperties().getProperty('MC_TZ') || ''); } catch (e) {}
+  try { tz = String(_mcProps_().getProperty('MC_TZ') || ''); } catch (e) {}
   if (!tz) { try { tz = Session.getScriptTimeZone() || ''; } catch (e) {} }
   return (_MC_TZ_ = tz || 'Asia/Yekaterinburg');
 }
@@ -67,7 +125,7 @@ function _mcEventTime_(hm) {
 }
 /** Порог позднего внесения, минут (свойство MC_LATE_MIN, по умолчанию 60). */
 function _mcLateMin_() {
-  var n = 0; try { n = parseInt(PropertiesService.getScriptProperties().getProperty('MC_LATE_MIN'), 10); } catch (e) {}
+  var n = 0; try { n = parseInt(_mcProps_().getProperty('MC_LATE_MIN'), 10); } catch (e) {}
   return n > 0 ? n : 60;
 }
 
@@ -288,7 +346,7 @@ function _v36Route_(p,token){
 // Соль хранится в свойствах скрипта, а не в коде и не в таблице.
 // Создаётся автоматически при первом обращении.
 function _pinSalt_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var s = props.getProperty('PIN_SALT');
   if (!s) {
     s = Utilities.getUuid() + Utilities.getUuid();
@@ -340,13 +398,13 @@ function _attemptKey_() { return 'pin_attempts_global'; }
 
 function _getAttempts_() {
   try {
-    var raw = CacheService.getScriptCache().get(_attemptKey_());
+    var raw = _mcCache_().get(_attemptKey_());
     return raw ? JSON.parse(raw) : { count: 0, lockedUntil: 0 };
   } catch (e) { return { count: 0, lockedUntil: 0 }; }
 }
 function _setAttempts_(obj) {
   try {
-    CacheService.getScriptCache().put(_attemptKey_(), JSON.stringify(obj), CORE.LOCKOUT_MIN * 60);
+    _mcCache_().put(_attemptKey_(), JSON.stringify(obj), CORE.LOCKOUT_MIN * 60);
   } catch (e) {}
 }
 function _registerFailedAttempt_() {
@@ -379,10 +437,11 @@ function _createSession_(employee, permissions) {
     role: employee.role,
     permissions: permissions,
     created_at: Date.now(),
-    expires_at: Date.now() + CORE.SESSION_TTL_MIN * 60 * 1000
+    expires_at: Date.now() + CORE.SESSION_TTL_MIN * 60 * 1000,
+    tenantId: _mcTenantId_()   // пилот: предприятие входа; с клиента не принимается
   };
   try {
-    CacheService.getScriptCache().put(_sessionKey_(token), JSON.stringify(payload), CORE.SESSION_TTL_MIN * 60);
+    _mcCache_().put(_sessionKey_(token), JSON.stringify(payload), CORE.SESSION_TTL_MIN * 60);
   } catch (e) {}
   return payload;
 }
@@ -390,12 +449,14 @@ function _createSession_(employee, permissions) {
 function _getSession_(token) {
   if (!token) return null;
   try {
-    var raw = CacheService.getScriptCache().get(_sessionKey_(String(token)));
+    var raw = _mcCache_().get(_sessionKey_(String(token)));
     if (!raw) return null;
     var s = JSON.parse(raw);
     if (!s.expires_at || s.expires_at < Date.now()) return null;
+    // пилот: сессия открывает только своё предприятие; предприятие отключено или подписка закончилась — сессии нет
+    if (_mcMulti_() && !(s.tenantId && typeof _mcTenantEnter_ === 'function' && _mcTenantEnter_(String(s.tenantId)))) return null;
     s = _mcRbRefresh_(s);   // этап 10.7: текущая роль и права при каждом вызове
-    if (s && s.revoked) { try { CacheService.getScriptCache().remove(_sessionKey_(String(token))); } catch (e) {} return null; }
+    if (s && s.revoked) { try { _mcCache_().remove(_sessionKey_(String(token))); } catch (e) {} return null; }
     // ФИО сотрудника: сессия хранит его в name; часть модулей читала fullName (его нет) и писала в записи пусто или служебный номер (EMP…)
     if (s && !s.fullName && s.name) s.fullName = s.name;
     return s;
@@ -404,7 +465,7 @@ function _getSession_(token) {
 
 function destroySession(token) {
   try { var s0 = _getSession_(token); if (s0) _audit_({ id: '', type: 'LOGOUT', tenant: _defaultTenant_(), session: s0 }, 'LOGOUT', 'Вход', String(s0.user_id || ''), null, null, 'УСПЕХ'); } catch (e) {}
-  try { CacheService.getScriptCache().remove(_sessionKey_(String(token))); } catch (e) {}
+  try { _mcCache_().remove(_sessionKey_(String(token))); } catch (e) {}
   return coreOk(true);
 }
 
@@ -483,7 +544,7 @@ function _newOperationId_() {
   var d = new Date();
   var p = function (n) { return ('0' + n).slice(-2); };
   var stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   // одно свойство «ГГГГММДД:n». Раньше каждый день создавалось новое свойство OP_SEQ_ГГГГММДД — через несколько недель
   // их больше 50, и редактор Apps Script показывает свойства скрипта «только для чтения» (владелец не может добавить своё)
   var cur = String(props.getProperty('OP_SEQ') || ''), m = /^(\d{8}):(\d+)$/.exec(cur);
@@ -546,14 +607,14 @@ function _log_(level, message, operationId) {
 // на каждый клик. Ключи версионируются — _cacheDrop_ сбрасывает при записи.
 var CORE_CACHE_TTL = 300; // секунд
 function _cacheGet_(key) {
-  try { var v = CacheService.getScriptCache().get('mc_' + key); return v ? JSON.parse(v) : null; }
+  try { var v = _mcCache_().get('mc_' + key); return v ? JSON.parse(v) : null; }
   catch (e) { return null; }
 }
 function _cacheSet_(key, value, ttl) {
-  try { CacheService.getScriptCache().put('mc_' + key, JSON.stringify(value), ttl || CORE_CACHE_TTL); } catch (e) {}
+  try { _mcCache_().put('mc_' + key, JSON.stringify(value), ttl || CORE_CACHE_TTL); } catch (e) {}
 }
 function _cacheDrop_(keys) {
-  try { CacheService.getScriptCache().removeAll((keys || []).map(function (k) { return 'mc_' + k; })); } catch (e) {}
+  try { _mcCache_().removeAll((keys || []).map(function (k) { return 'mc_' + k; })); } catch (e) {}
 }
 // Читает через кэш: если нет — вызывает loader() и кладёт результат.
 function _cached_(key, loader, ttl) {
@@ -568,9 +629,9 @@ function _cached_(key, loader, ttl) {
 // ВАЖНО: organization_id / location_id НИКОГДА не берутся с клиента (ТЗ §31).
 // Источник — серверная сессия; по умолчанию — свойства скрипта предприятия.
 function _defaultTenant_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = _mcProps_();
   return {
-    organization_id: p.getProperty('ORG_ID') || 'ORG-001',
+    organization_id: _mcTenantId_() || p.getProperty('ORG_ID') || 'ORG-001',
     location_id: p.getProperty('LOCATION_ID') || 'LOC-001'
   };
 }
@@ -627,14 +688,14 @@ function _mcRcDropForLock_() {
    недействительными для всех пользователей. Запись отмечается в первый раз и ещё раз в конце
    критической секции (_withLock_), чтобы экран, собранный посреди чужой записи, не остался в кэше. */
 var _MC_RC_WROTE_ = false, _MC_RC_BUMPED_ = false;
-function _mcGenBump_() { try { CacheService.getScriptCache().put('mc_gen', String(Date.now()) + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
+function _mcGenBump_() { try { _mcCache_().put('mc_gen', String(Date.now()) + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
 function _mcGen_() {
-  try { var c = CacheService.getScriptCache(), g = c.get('mc_gen'); if (!g) { g = 'g' + Date.now() + '.' + Math.floor(Math.random() * 1e6); c.put('mc_gen', g, 21600); } return g; }   // ключ пропал из кэша — новое поколение, старые экраны не используются
+  try { var c = _mcCache_(), g = c.get('mc_gen'); if (!g) { g = 'g' + Date.now() + '.' + Math.floor(Math.random() * 1e6); c.put('mc_gen', g, 21600); } return g; }   // ключ пропал из кэша — новое поколение, старые экраны не используются
   catch (e) { return ''; }
 }
 function _mcRcWrite_(name) { _mcRcDrop_(name); _MC_RC_WROTE_ = true; if (!_MC_RC_BUMPED_) { _MC_RC_BUMPED_ = true; _mcGenBump_(); } }
 function _mcRcOn_() {
-  if (_MC_RC_ON_ === null) { try { _MC_RC_ON_ = typeof Proxy !== 'undefined' && String(PropertiesService.getScriptProperties().getProperty('MC_READ_CACHE') || 'on') !== 'off'; } catch (e) { _MC_RC_ON_ = typeof Proxy !== 'undefined'; } }
+  if (_MC_RC_ON_ === null) { try { _MC_RC_ON_ = typeof Proxy !== 'undefined' && String(_mcProps_().getProperty('MC_READ_CACHE') || 'on') !== 'off'; } catch (e) { _MC_RC_ON_ = typeof Proxy !== 'undefined'; } }
   return _MC_RC_ON_;
 }
 function _mcRcRaw_(x) { return (x && _MC_RC_RAW_ && _MC_RC_RAW_.get(x)) || x; }
@@ -667,7 +728,7 @@ function _mcRcLoad_(sh, name) {
 var _MC_WB_ = {}, _MC_WB_ORDER_ = [], _MC_WB_ON_ = null;
 function _mcWbOn_() {
   if (!(_LOCK_DEPTH > 0)) return false;
-  if (_MC_WB_ON_ === null) { try { _MC_WB_ON_ = String(PropertiesService.getScriptProperties().getProperty('MC_WRITE_BUFFER') || 'on') !== 'off'; } catch (e) { _MC_WB_ON_ = true; } }
+  if (_MC_WB_ON_ === null) { try { _MC_WB_ON_ = String(_mcProps_().getProperty('MC_WRITE_BUFFER') || 'on') !== 'off'; } catch (e) { _MC_WB_ON_ = true; } }
   return _MC_WB_ON_;
 }
 function _mcWbIsDate_(x) { return Object.prototype.toString.call(x) === '[object Date]'; }
@@ -3605,7 +3666,7 @@ function _parseLabelText_(rawText) {
 // добавило бы четвёртую копию. Коды ошибок прежние: no-key / format / ocr / empty.
 // Возвращает {key, folder, ann, fullText} — key/folder нужны вызывающим для YandexGPT.
 function _yandexVisionRecognize_(dataUrl) {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var key = _clean1_(props.getProperty('YANDEX_API_KEY'));
   var folder = _clean1_(props.getProperty('YANDEX_FOLDER_ID'));
   if (!key || !folder) return { error: 'no-key' };
@@ -3731,7 +3792,7 @@ function _scanOneBlank_(dataUrl) {
  // переносы названий, колонки по шапке, арифметика, итог бланка как контроль полноты) → YandexGPT уточняет названия
  // по строкам с номерами. Свойства скрипта: YANDEX_API_KEY, YANDEX_FOLDER_ID; PARSE_MODE: 'smart' (по умолчанию) или 'simple'
  // (без YandexGPT); BANQUET_GPT_MODEL — модель (по умолчанию yandexgpt/latest).
- var props = PropertiesService.getScriptProperties();
+ var props = _mcProps_();
  var vis = _mcV10BestVision_(dataUrl, 'BANQUET_ORDER');
  if (vis.error) return vis;
  var res = _bqRecognize_(vis, { mode: props.getProperty('PARSE_MODE') || 'smart' });
@@ -4649,7 +4710,7 @@ var MIN_STOCK_DEFAULTS = { процент: 20, дней: 30 };
 
 function _minStockCfg_() {
   var p = null;
-  try { p = PropertiesService.getScriptProperties(); } catch (e) {}
+  try { p = _mcProps_(); } catch (e) {}
   var pct = p ? parseFloat(p.getProperty('STOCK_MIN_PCT')) : NaN;
   var days = p ? parseInt(p.getProperty('STOCK_MIN_DAYS'), 10) : NaN;
   return {
@@ -4668,7 +4729,7 @@ function setMinStockConfig(процент, дней, token) {
     var d = parseInt(дней, 10);
     if (!(pct > 0 && pct <= 100)) { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Доля оборота: от 1 до 100 %', _op.id); }
     if (!(d > 0 && d <= 365)) { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Период: от 1 до 365 дней', _op.id); }
-    PropertiesService.getScriptProperties()
+    _mcProps_()
       .setProperty('STOCK_MIN_PCT', String(pct))
       .setProperty('STOCK_MIN_DAYS', String(d));
     _audit_(_op, 'STOCK_MIN_CONFIG', 'Склад', null, null, { процент: pct, дней: d });
@@ -6564,7 +6625,7 @@ function _stockBatchesSheet_() {
 function _nextBatchId_() {
   var d = new Date(), ymd = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
   return _withLock_(function () {
-    var p = PropertiesService.getScriptProperties(), cur = String(p.getProperty('MC_BATCH_SEQ') || ''), n = 0;
+    var p = _mcProps_(), cur = String(p.getProperty('MC_BATCH_SEQ') || ''), n = 0;
     if (cur.indexOf(ymd + ':') === 0) n = parseInt(cur.split(':')[1], 10) || 0;
     else {   // новый день или счётчик потерян (восстановление) — продолжаем с максимального номера в листе
       try { _stockBatchesSheet_().getRange('A:A').getValues().forEach(function (r) { var m = /^MC-(\d{8})-(\d{6})$/.exec(String(r[0])); if (m && m[1] === ymd) n = Math.max(n, Number(m[2])); }); } catch (e) {}
@@ -12885,7 +12946,7 @@ function _docsSheet_() {
   return sh;
 }
 function _docsFolder_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var id = props.getProperty('DOCS_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var it = DriveApp.getFoldersByName('Mon Chef — Документы');
@@ -13019,7 +13080,7 @@ function _docsExpired_() {
 
 var SHIFT_DEFAULTS = { start: '10:00', end: '22:00', slots: 4 };
 function _shift_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = _mcProps_();
   var st = p.getProperty('SHIFT_START') || SHIFT_DEFAULTS.start;
   var en = p.getProperty('SHIFT_END') || SHIFT_DEFAULTS.end;
   var sl = parseInt(p.getProperty('SHIFT_SLOTS'), 10) || SHIFT_DEFAULTS.slots;
@@ -14386,7 +14447,7 @@ function _autoSales_(eventLabel, items, who, op) {
  */
 function autoLampSessions() {
   return 0;   // этап 10.8: см. autoLampRun — без начисления «по регламенту»
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var daily = parseFloat(props.getProperty('LAMP_DAILY_HOURS')) || 2;
   var j = (typeof JOURNALS !== 'undefined' ? JOURNALS : []).filter(function (x) { return x.id === 'J37'; })[0];
   if (!j) return 0;

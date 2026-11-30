@@ -101,7 +101,7 @@ function v85Data(token) {
     if (!(s && (s.dev || _mcRbJournalAllowed_(s, 'J14') || _mcRbHasExact_(s, 'haccp_view|sanitation')))) return _v82Fail_(op, 'FORBIDDEN', 'Акты 3-Д ведёт ответственный за ХАССП или директор');
     var drafts = R.filter(function (r) { return String(r['Статус']) === 'DRAFT'; }).reverse().map(function (r) { var a = _v85Act_(r); a.fields = _v85Fields_(r); a.warnings = _v85Warn_(a.fields); return a; });
     var acts = R.filter(function (r) { return String(r['Статус']) === 'POSTED'; }).reverse().slice(0, 50).map(_v85Act_);
-    var p = PropertiesService.getScriptProperties();
+    var p = _mcProps_();
     _endOp_(op);
     return _ok_({ drafts: drafts, acts: acts, can: _v85Can_(s), ocr: !!(p.getProperty('YANDEX_API_KEY') && p.getProperty('YANDEX_FOLDER_ID')), kinds: MC_V85_KINDS_.map(function (x) { return x[0]; }),
       address: String((_mcOrg_() || {}).actualAddress || '') }, op.id);

@@ -48,7 +48,7 @@ function _vtInvoice_(supplier, docNo) {
 }
 /** Срок гашения: конец следующего рабочего дня после приёмки (MC_VSD_DEADLINE_HOURS — иначе, в часах). */
 function _vtDeadline_(at) {
-  var h = 0; try { h = parseFloat(PropertiesService.getScriptProperties().getProperty('MC_VSD_DEADLINE_HOURS') || '') || 0; } catch (e) {}
+  var h = 0; try { h = parseFloat(_mcProps_().getProperty('MC_VSD_DEADLINE_HOURS') || '') || 0; } catch (e) {}
   if (h > 0) return new Date(at.getTime() + h * 3600000);
   var d = new Date(at.getFullYear(), at.getMonth(), at.getDate(), 23, 59, 0);
   do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
@@ -131,7 +131,7 @@ function mcGetVsdUnpaid(json, token) {
 /** Расписание (каждые 30 мин): просроченное гашение → директору и письмом на почту владельца таблицы (один раз на накладную). */
 function mcVsdOverdueWatchSystem() {
   try {
-    var sh = _notificationsSheet_(), v = sh.getDataRange().getValues(), now = new Date(), props = PropertiesService.getScriptProperties();
+    var sh = _notificationsSheet_(), v = sh.getDataRange().getValues(), now = new Date(), props = _mcProps_();
     for (var i = 1; i < v.length; i++) {
       if (String(v[i][2]) !== MC_VT_TYPE_ || String(v[i][7]) !== 'NEW') continue;
       var parts = String(v[i][1]).split('|'), inv = _vtInvoice_(parts[1], parts.slice(2).join('|'));

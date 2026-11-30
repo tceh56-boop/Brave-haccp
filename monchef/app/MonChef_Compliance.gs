@@ -17,7 +17,7 @@ var MC_MED_GATE_PROP_ = 'MC_MEDICAL_GATE';     // 'off' — отключить (
 var _MC_ADM_CACHE = null;
 
 function _mcNameKey_(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
-function _mcMedGateOn_() { try { return String(PropertiesService.getScriptProperties().getProperty(MC_MED_GATE_PROP_) || 'on') !== 'off'; } catch (e) { return true; } }
+function _mcMedGateOn_() { try { return String(_mcProps_().getProperty(MC_MED_GATE_PROP_) || 'on') !== 'off'; } catch (e) { return true; } }
 
 /** Допуск сотрудника по ФИО. */
 function _mcAdmissionByName_(name) {

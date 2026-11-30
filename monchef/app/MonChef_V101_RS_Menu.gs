@@ -30,7 +30,7 @@ var MC_RS_PUB_RU_ = { DRAFT: 'не опубликовано', PUBLISHED: 'опу
 /* ---------------- Drive ---------------- */
 /** Закрытая папка медиа меню (создаётся один раз, ID — в свойствах скрипта). */
 function _rsMediaFolder_(sub) {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('MC_RS_MEDIA_FOLDER'), f = null;
+  var p = _mcProps_(), id = p.getProperty('MC_RS_MEDIA_FOLDER'), f = null;
   if (id) { try { f = DriveApp.getFolderById(id); } catch (e) { f = null; } }
   if (!f) { f = DriveApp.createFolder('MON CHEF — Меню гостя (медиа)'); p.setProperty('MC_RS_MEDIA_FOLDER', f.getId()); }
   if (!sub) return f;
@@ -54,7 +54,7 @@ function rsMenuAdmin(json, token) {
     var dishes = _rsDishes_(), prices = _rsPriceIdx_(_rsToday_()), pubs = {}, media = {}, photos = _rsDishPhotos_();
     _rsRows_(MC_RS_SH_.MENU_PUB).forEach(function (r) { pubs[String(r.DishCode)] = _rsPubObj_(r); });
     _rsRows_(MC_RS_SH_.MEDIA).forEach(function (r) { var m = _rsMediaObj_(r); if (m.status === 'DELETED') return; delete m.fileId; (media[m.code] = media[m.code] || []).push(m); });
-    var title = ''; try { title = PropertiesService.getScriptProperties().getProperty('MC_RS_MENU_TITLE') || ''; } catch (e) {}
+    var title = ''; try { title = _mcProps_().getProperty('MC_RS_MENU_TITLE') || ''; } catch (e) {}
     return { guestOrder: _rsGuestOrderOn_(), title: title, dishes: Object.keys(dishes).map(function (k) {
       var d = dishes[k], p = prices[k], pub = pubs[k] || { code: k, category: '', description: '', order: 0, status: 'DRAFT', version: 0 };
       return { code: k, name: d.name, category: d.category, dept: d.dept, yield: d.yield, yunit: d.yunit, priceKop: p ? p.kop : null, priceFor: p ? p.unitText : '',
@@ -137,14 +137,14 @@ function rsMediaUploadStart(json, token) {
     if (!type) throw new Error('VALIDATION: формат — JPEG, PNG, WebP, GIF, MP4, WebM или MOV');
     if (!(size > 0) || size > MC_RS_MEDIA_MAX_[type]) throw new Error('VALIDATION: размер ' + (type === 'VIDEO' ? 'видео — до 30 МБ' : 'фото и GIF — до 8 МБ'));
     var id = Utilities.getUuid().replace(/-/g, ''), parts = Math.ceil(size / MC_RS_UP_CHUNK_);
-    CacheService.getScriptCache().put('rs_up_' + id, JSON.stringify({ code: code, name: _rsS_(d.name).slice(0, 120) || 'файл', mime: String(d.mime).toLowerCase(), type: type, size: size, parts: parts, got: {}, by: String(s.user_id || '') }), 3600);
+    _mcCache_().put('rs_up_' + id, JSON.stringify({ code: code, name: _rsS_(d.name).slice(0, 120) || 'файл', mime: String(d.mime).toLowerCase(), type: type, size: size, parts: parts, got: {}, by: String(s.user_id || '') }), 3600);
     return { uploadId: id, chunk: MC_RS_UP_CHUNK_, parts: parts };
   });
 }
 /** Часть файла (base64). {uploadId, index, data} — повтор той же части перезаписывает её. */
 function rsMediaUploadPart(json, token) {
   return _rsRead_(token, 'menu_publish', function (s) {
-    var d = _rsJ_(json, {}) || {}, c = CacheService.getScriptCache(), k = 'rs_up_' + String(d.uploadId || '').replace(/[^0-9a-f]/g, ''), st = JSON.parse(c.get(k) || 'null');
+    var d = _rsJ_(json, {}) || {}, c = _mcCache_(), k = 'rs_up_' + String(d.uploadId || '').replace(/[^0-9a-f]/g, ''), st = JSON.parse(c.get(k) || 'null');
     if (!st || st.by !== String(s.user_id || '')) throw new Error('VALIDATION: загрузка не найдена или устарела — начните заново');
     var i = parseInt(d.index, 10); if (!(i >= 0 && i < st.parts)) throw new Error('VALIDATION: неверный номер части');
     var bytes = Utilities.base64Decode(String(d.data || ''));
@@ -158,7 +158,7 @@ function rsMediaUploadPart(json, token) {
 /** Завершить загрузку: части → файл в закрытой папке, строка «МедиаМеню_V1». {idem, uploadId, cover} */
 function rsMediaUploadFinish(json, token) {
   return _rsMutate_(token, 'menu_publish', 'RS_MEDIA_UPLOAD', json, function (c) {
-    var cc = CacheService.getScriptCache(), k = 'rs_up_' + String(c.d.uploadId || '').replace(/[^0-9a-f]/g, ''), st = JSON.parse(cc.get(k) || 'null');
+    var cc = _mcCache_(), k = 'rs_up_' + String(c.d.uploadId || '').replace(/[^0-9a-f]/g, ''), st = JSON.parse(cc.get(k) || 'null');
     if (!st || st.by !== String(c.s.user_id || '')) return { fail: ['VALIDATION', 'Загрузка не найдена или устарела — начните заново'] };
     if (Object.keys(st.got).length !== st.parts) return { fail: ['VALIDATION', 'Получены не все части файла'] };
     var all = [];
@@ -203,8 +203,8 @@ function rsMediaGet(json, token) {
 }
 
 /* ---------------- публичная витрина ---------------- */
-function _rsGuestOrderOn_() { try { return PropertiesService.getScriptProperties().getProperty('MC_RS_GUEST_ORDER') === 'on'; } catch (e) { return false; } }
-function _rsPubCacheDrop_() { try { CacheService.getScriptCache().remove('rs_pub_menu'); } catch (e) {} }
+function _rsGuestOrderOn_() { try { return _mcProps_().getProperty('MC_RS_GUEST_ORDER') === 'on'; } catch (e) { return false; } }
+function _rsPubCacheDrop_() { try { _mcCache_().remove('rs_pub_menu'); } catch (e) {} }
 /** Опубликованные снимки: {код: снимок}. */
 function _rsPublished_() {
   var pubs = {}; _rsRows_(MC_RS_SH_.MENU_PUB).forEach(function (r) { if (String(r['Статус']) === 'PUBLISHED') pubs[String(r.DishCode)] = true; });
@@ -217,7 +217,7 @@ function _rsPublished_() {
  */
 function rsPublicMenu(json) {
   try {
-    var d = _rsJ_(json, {}) || {}, c = CacheService.getScriptCache(), base = null;
+    var d = _rsJ_(json, {}) || {}, c = _mcCache_(), base = null;
     try { base = JSON.parse(c.get('rs_pub_menu') || 'null'); } catch (e) {}
     if (!base) {
       var snaps = _rsPublished_(), prices = _rsPriceIdx_(_rsToday_());
@@ -233,7 +233,7 @@ function rsPublicMenu(json) {
     base.forEach(function (x) { var st = _rsStopOf_(stops, x.id, x.dept); x.available = st.status === 'GO' || (st.status === 'LIMITED' && !(st.left === 0)); delete x.dept; });
     var table = null, order = _rsGuestOrderOn_();
     if (d.t) { var t = _rsTableByQr_(String(d.t)); if (t) table = { number: t.number }; }
-    var org = ''; try { org = String(PropertiesService.getScriptProperties().getProperty('MC_RS_MENU_TITLE') || ''); } catch (e) {}
+    var org = ''; try { org = String(_mcProps_().getProperty('MC_RS_MENU_TITLE') || ''); } catch (e) {}
     return JSON.stringify({ success: true, data: { title: org || 'Меню', dishes: base, guestOrder: order && !!table, table: table } });
   } catch (e) { return JSON.stringify({ success: false, error: { code: 'INTERNAL', message: 'Меню временно недоступно' } }); }
 }
@@ -274,7 +274,7 @@ function rsGuestRequest(json) {
     var t = _rsTableByQr_(String(d.t || '')); if (!t) return _fail_('VALIDATION', 'Стол не определён — отсканируйте QR-код на столе');
     var key = _rsIdemKey_(d.idem), items = Array.isArray(d.items) ? d.items : [];
     if (!items.length || items.length > 30) return _fail_('VALIDATION', 'В заявке — от 1 до 30 блюд');
-    var c = CacheService.getScriptCache(), rk = 'rs_greq_' + t.id, n = parseInt(c.get(rk) || '0', 10);
+    var c = _mcCache_(), rk = 'rs_greq_' + t.id, n = parseInt(c.get(rk) || '0', 10);
     if (n >= 10) return _fail_('VALIDATION', 'Слишком много заявок со стола — позовите официанта');
     return _withLock_(function () {
       var rows = _rsRows_(MC_RS_SH_.GUEST_REQ), same = rows.filter(function (r) { return String(r.IdempotencyKey) === key; })[0];
@@ -350,7 +350,7 @@ function rsGuestRequestDecide(json, token) {
 /** Настройки витрины: заказ гостя (вкл/выкл), заголовок. {idem, guestOrder, title} — право menu_publish. */
 function rsMenuSettings(json, token) {
   return _rsMutate_(token, 'menu_publish', 'RS_MENU_SETTINGS', json, function (c) {
-    var p = PropertiesService.getScriptProperties(), before = { guestOrder: _rsGuestOrderOn_(), title: p.getProperty('MC_RS_MENU_TITLE') || '' };
+    var p = _mcProps_(), before = { guestOrder: _rsGuestOrderOn_(), title: p.getProperty('MC_RS_MENU_TITLE') || '' };
     if (c.d.guestOrder !== undefined) p.setProperty('MC_RS_GUEST_ORDER', c.d.guestOrder ? 'on' : 'off');
     if (c.d.title !== undefined) p.setProperty('MC_RS_MENU_TITLE', _rsS_(c.d.title).replace(/[<>]/g, '').slice(0, 60));
     var after = { guestOrder: _rsGuestOrderOn_(), title: p.getProperty('MC_RS_MENU_TITLE') || '' };

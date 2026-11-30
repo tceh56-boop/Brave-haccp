@@ -544,7 +544,7 @@ function v64RebuildLedger(fromDate, toDate, token) {
       if (removed) { sh.clearContents(); if (keep.length) sh.getRange(1, 1, keep.length, MC_V64_HEAD.length).setValues(keep.map(function (r) { var x = r.slice(0, MC_V64_HEAD.length); while (x.length < MC_V64_HEAD.length) x.push(''); return x; })); }
       if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, MC_V64_HEAD.length).setValues(rows);
       var totals = _v64Totals_(res.lines);
-      PropertiesService.getScriptProperties().setProperty('MC_V64_LAST', JSON.stringify({ runId: runId, at: new Date().toISOString(), from: rg.fromIso, to: rg.toIso, lines: rows.length }));
+      _mcProps_().setProperty('MC_V64_LAST', JSON.stringify({ runId: runId, at: new Date().toISOString(), from: rg.fromIso, to: rg.toIso, lines: rows.length }));
       _audit_(op, 'V64_REBUILD', 'Экономика', runId, null, { from: rg.fromIso, to: rg.toIso, lines: rows.length, replaced: removed, snapshots: snaps, revenue: totals.revenue, gross: totals.grossContribution });
       _endOp_(op);
       return _ok_({ runId: runId, from: rg.fromIso, to: rg.toIso, lines: rows.length, replaced: removed, snapshotsCreated: snaps, totals: totals,
@@ -632,7 +632,7 @@ function v64GetDashboard(token, fromDate, toDate) {
     var banquets = by(function (l) { return l.event || ''; });
     var shops = by(function (l) { if (l.stage !== 'SALE' && l.stage !== 'WASTE') return ''; var d = _v64DishOf_(l.product); return d ? (D.ws[d.code] || 'Без цеха') : 'Без цеха'; });
     var problems = res.lines.filter(function (l) { return l.trace !== 'PASS' && l.trace !== 'NOT_APPLICABLE'; }).slice(-200).map(_v64LineOut_);
-    var last = null; try { last = JSON.parse(PropertiesService.getScriptProperties().getProperty('MC_V64_LAST') || 'null'); } catch (e) {}
+    var last = null; try { last = JSON.parse(_mcProps_().getProperty('MC_V64_LAST') || 'null'); } catch (e) {}
     return _ok_({ from: rg.fromIso, to: rg.toIso, totals: t, dishes: dishes, banquets: banquets, workshops: shops, problems: problems,
       noPrice: res.lines.filter(function (l) { return l.flags.indexOf('MISSING_PRICE') >= 0 || l.flags.indexOf('MISSING_SALE_PRICE') >= 0; }).map(_v64LineOut_),
       periods: _v64Periods_(), lastRebuild: last, closedHere: _v64ClosedIn_(rg),

@@ -57,7 +57,7 @@ function _v70Norm_(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е'
 function _v70Hex_(bytes) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes).map(function (b) { b = b < 0 ? b + 256 : b; return (b < 16 ? '0' : '') + b.toString(16); }).join(''); }
 function _v70Who_(op) { var s = op && op.session; return s ? (s.dev ? MC_RB_TECH_ : (s.fullName || s.name || s.user_id || '')) : ''; }
 function _v70Fail_(op, code, msg) { _endOp_(op, 'FAILED'); return _fail_(code, msg, op.id); }
-function _v70FolderId_() { try { return String(PropertiesService.getScriptProperties().getProperty(MC_V70_PROP_) || ''); } catch (e) { return ''; } }
+function _v70FolderId_() { try { return String(_mcProps_().getProperty(MC_V70_PROP_) || ''); } catch (e) { return ''; } }
 function _v70ValueText_(n) {
   var mn = _v70Num_(n.Min), mx = _v70Num_(n.Max), u = n.Unit || '';
   if (mn !== null && mx !== null) return 'от ' + mn + ' до ' + mx + ' ' + u;
@@ -78,7 +78,7 @@ function v70SetFolder(linkOrId, token) {
     var s = String(linkOrId || '').trim(), m = /\/folders\/([A-Za-z0-9_-]{10,})/.exec(s) || /[?&]id=([A-Za-z0-9_-]{10,})/.exec(s), id = m ? m[1] : (/^[A-Za-z0-9_-]{10,}$/.test(s) ? s : '');
     if (!id) return _v70Fail_(op, 'VALIDATION', 'Вставьте ссылку на папку Google Диска (…/drive/folders/…) или её ID');
     var f; try { f = DriveApp.getFolderById(id); } catch (e) { return _v70Fail_(op, 'NOT_FOUND', 'Папка не открывается от имени владельца системы — проверьте ссылку и доступ'); }
-    var old = _v70FolderId_(); PropertiesService.getScriptProperties().setProperty(MC_V70_PROP_, id);
+    var old = _v70FolderId_(); _mcProps_().setProperty(MC_V70_PROP_, id);
     _audit_(op, 'V70_FOLDER', 'Свойства', MC_V70_PROP_, old, { id: id, name: f.getName() }); _endOp_(op);
     return _ok_({ folderId: id, name: f.getName(), url: f.getUrl ? f.getUrl() : 'https://drive.google.com/drive/folders/' + id }, op.id);
   } catch (e) { _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }
@@ -188,7 +188,7 @@ function _v70Registry_(primary, op) {
   return { added: added, linked: linked };
 }
 function _v70Manual_(docId) {
-  try { var p = JSON.parse(PropertiesService.getScriptProperties().getProperty('MC_NORMS_MANUAL_DOCS') || '{}'); return p[docId] || null; } catch (e) { return null; }
+  try { var p = JSON.parse(_mcProps_().getProperty('MC_NORMS_MANUAL_DOCS') || '{}'); return p[docId] || null; } catch (e) { return null; }
 }
 /** Нормы: выписанные из документов (каталог) и строки таблиц сроков. */
 function _v70SyncNorms_(files, tables, op) {
@@ -306,9 +306,9 @@ function v70ClassifyFile(json, token) {
         var num = String(d.number || '').trim(), title = String(d.title || '').trim();
         if (!num || !title) return _v70Fail_(op, 'VALIDATION', 'Укажите документ из списка или номер и название нового документа');
         docId = 'USR_' + _v70Norm_(num).toUpperCase().replace(/\s+/g, '_').slice(0, 40);
-        var p = {}; try { p = JSON.parse(PropertiesService.getScriptProperties().getProperty('MC_NORMS_MANUAL_DOCS') || '{}'); } catch (e) {}
+        var p = {}; try { p = JSON.parse(_mcProps_().getProperty('MC_NORMS_MANUAL_DOCS') || '{}'); } catch (e) {}
         p[docId] = { id: docId, number: num, title: title, cls: String(d.cls || 'OTHER'), status: String(d.status || 'ACTIVE'), mandatory: d.mandatory === true, from: String(d.from || ''), to: String(d.to || ''), note: 'классифицирован вручную' };
-        PropertiesService.getScriptProperties().setProperty('MC_NORMS_MANUAL_DOCS', JSON.stringify(p));
+        _mcProps_().setProperty('MC_NORMS_MANUAL_DOCS', JSON.stringify(p));
       } else if (!(MC_V70_CATALOG_ || []).some(function (c) { return c.id === docId; }) && !_v70Manual_(docId)) return _v70Fail_(op, 'VALIDATION', 'Документа нет в каталоге');
       var sh = _v70Sh_('FILES'), h = MC_V70_H.FILES;
       sh.getRange(f._row, h.indexOf('DocID') + 1).setValue(docId); sh.getRange(f._row, h.indexOf('Recognition') + 1).setValue('MANUAL');

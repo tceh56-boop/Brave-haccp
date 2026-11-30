@@ -192,7 +192,7 @@ function v66Archive(json, token) {
       _audit_(op, 'V66_ARCHIVE', 'ТУ', doc.TUID, doc.Status, { status: 'ARCHIVED' }); _endOp_(op); return _ok_({ tuId: doc.TUID, status: 'ARCHIVED' }, op.id); });
   } catch (e) { _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }
 }
-function _v66Folder_() { var pr = PropertiesService.getScriptProperties(), id = pr.getProperty('MC_TU_FOLDER_ID'); if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} } var f = _docsFolder_().createFolder('ТУ'); pr.setProperty('MC_TU_FOLDER_ID', f.getId()); return f; }
+function _v66Folder_() { var pr = _mcProps_(), id = pr.getProperty('MC_TU_FOLDER_ID'); if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} } var f = _docsFolder_().createFolder('ТУ'); pr.setProperty('MC_TU_FOLDER_ID', f.getId()); return f; }
 function _v66Html_(v) {
   var E = _mcOrgEsc_, doc = _v66Doc_(v.TUID), vid = v.VersionID, met = {}; _v66Objs_('MET', function (x) { return x.VersionID === vid; }).forEach(function (m) { met[m.MethodID] = m; });
   var h = '<div class="muted">ТУ ' + E(doc.Number) + ' · версия ' + E(v.Version) + ' · ' + E(MC_V66_ST_RU[v.Status] || v.Status) + (v.DateFrom ? ' · действует с ' + E(_v65Fmt_(v.DateFrom)) : '') + '</div>' +

@@ -53,7 +53,7 @@ function uiData(token, section, opts) {
       try {
         var who = String(s.user_id || s.userId || s.name || s.fullName || '') + '|' + String(s.role || '');
         ck = 'mc_ui3_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [section, who, JSON.stringify(opts || {}), gen].join('#'), Utilities.Charset.UTF_8));
-        cc = CacheService.getScriptCache(); var hit = _uiCacheGet_(cc, ck); if (hit) { var hv = JSON.parse(hit); hv.cached = true; return hv; }
+        cc = _mcCache_(); var hit = _uiCacheGet_(cc, ck); if (hit) { var hv = JSON.parse(hit); hv.cached = true; return hv; }
       } catch (e) { cc = null; }
     }
     var wrote0 = _MC_RC_WROTE_;
@@ -462,7 +462,7 @@ var _UI_BUILDERS_ = {
     // «Подписание» (ТЗ §53) читает листы всех журналов — считается только когда вкладку открыли
     if (opts && opts.tab === 'signing') {
       var b0 = _mcSigningBoard_();
-      try { CacheService.getScriptCache().put('mc_signboard', JSON.stringify({ total: b0.total, signed: b0.signed, ready: b0.ready, problems: b0.problems }), 21600); } catch (e) {}
+      try { _mcCache_().put('mc_signboard', JSON.stringify({ total: b0.total, signed: b0.signed, ready: b0.ready, problems: b0.problems }), 21600); } catch (e) {}
       return { title: 'ХАССП', partial: 'signing', rows: b0.rows.map(function (r) { return { name: r.name, period: r.period, records: r.records, status: r.status, signed: r.signed, problems: r.problems, responsible: r.responsible, _tech: r.id }; }) };
     }
     var checks = _uiArr_(_uiTry_(function () { return getPendingChecks(token); }, null));
@@ -487,7 +487,7 @@ var _UI_BUILDERS_ = {
       actions: [{ label: 'ХАССП — сегодня', module: 'haccptoday' }, { label: 'Журналы', module: 'journals' }, { label: 'Температуры', module: 'temperatures' }, { label: 'Исправления журналов', module: 'corrections' }, { label: 'Контроли ХАССП', module: 'haccptasks' }, { label: 'Суточные пробы', module: 'samples' }, { label: 'Бракераж', module: 'brakerage' }, { label: 'Контур ХАССП за 7 дней', module: 'haccpcontour' }, { label: '✓ Чек-листы: выполнить', module: 'checklistrun' }, { label: 'Санитария', module: 'sanitationauto' }, { label: 'Шаблоны чек-листов', module: 'checklists' }, { label: 'Дезсредства', module: 'disinfectants' }, { label: 'Бактерицидные лампы', module: 'lamps' }, { label: 'Вопросы журналов', module: 'journaltriggers' }, { label: 'События → контроли', module: 'haccpevents' }, { label: 'Моя смена', module: 'myshift' }, { label: 'Приборы и поверка', module: 'equipment' }, { label: 'Вода, отходы, вредители', module: 'environment' }]
     };
     // ТЗ §17: KPI шефа — фактическое состояние данных, без «100 %», если данных нет (§52)
-    var kp = _uiTry_(_mcChefKpi_, null), sb = _uiTry_(function () { var x = CacheService.getScriptCache().get('mc_signboard'); return x ? JSON.parse(x) : { total: (typeof JOURNALS !== 'undefined' ? JOURNALS.length : 0), signed: null, ready: null, problems: null }; }, null);
+    var kp = _uiTry_(_mcChefKpi_, null), sb = _uiTry_(function () { var x = _mcCache_().get('mc_signboard'); return x ? JSON.parse(x) : { total: (typeof JOURNALS !== 'undefined' ? JOURNALS.length : 0), signed: null, ready: null, problems: null }; }, null);
     if (kp) {
       var pc = function (v, n, what) { return v === null ? { value: 'нет данных', hint: what } : { value: v + '%', hint: what + ': ' + n }; };
       var k1 = pc(kp.done, kp.doneDue, 'проверок со сроком сегодня'), k2 = pc(kp.ccp, kp.ccpN, 'замеров ККТ за 7 дн.'), k3 = pc(kp.temp, kp.tempN, 'замеров t° за 7 дн.');
@@ -587,7 +587,7 @@ var _UI_BUILDERS_ = {
 // Фото блюд: имя файла в папке фото = код блюда, название или имя .xls карточки.
 // Список папки кэшируется на 5 минут — иначе каждая карточка листала бы всю папку.
 function _uiPhotoMap_() {
-  var cache = CacheService.getScriptCache(), hit = cache.get('mc_ui_photo_map');
+  var cache = _mcCache_(), hit = cache.get('mc_ui_photo_map');
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   var map = {};
   try {
@@ -597,7 +597,7 @@ function _uiPhotoMap_() {
   try { cache.put('mc_ui_photo_map', JSON.stringify(map), 300); } catch (e) {}
   return map;
 }
-function uiDropPhotoCache_() { try { CacheService.getScriptCache().remove('mc_ui_photo_map'); } catch (e) {} }
+function uiDropPhotoCache_() { try { _mcCache_().remove('mc_ui_photo_map'); } catch (e) {} }
 
 function uiDishDetail(token, code, portions) {
   var sess;
@@ -698,8 +698,8 @@ function _uiHaccpTodayKpi_(s) {
   try {
     if (!s || !_mcRbHasExact_(s, 'haccp_view')) return [];
     var key = 'mc_htoday_' + String(s.user_id || s.name || ''), c = null;
-    try { var x = CacheService.getScriptCache().get(key); c = x ? JSON.parse(x) : null; } catch (e) {}
-    if (!c) { var r = _mcHaccpToday_(s); c = { state: r.state, overall: r.overall }; try { CacheService.getScriptCache().put(key, JSON.stringify(c), 300); } catch (e) {} }
+    try { var x = _mcCache_().get(key); c = x ? JSON.parse(x) : null; } catch (e) {}
+    if (!c) { var r = _mcHaccpToday_(s); c = { state: r.state, overall: r.overall }; try { _mcCache_().put(key, JSON.stringify(c), 300); } catch (e) {} }
     return [{ label: 'ХАССП сегодня', value: c.overall, hint: 'панель: проверки, температуры, сроки, КД…', tone: c.state === 'bad' ? 'red' : c.state === 'ok' ? 'green' : 'gold', go: { module: 'haccptoday' } }];
   } catch (e) { return []; }
 }

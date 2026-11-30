@@ -36,7 +36,7 @@ function _prActs_() { return _prSheet_(_disassemblyActsSheet_(), MC_PR_ACT_HEAD_
 function _prLines_() { return _prSheet_(_disassemblyLinesSheet_(), MC_PR_LINE_HEAD_); }
 function _prMeas_() { return _bcSheet_(MC_PR_MEAS_, MC_PR_MEAS_HEAD_); }
 function _prCfg_() {
-  var p = PropertiesService.getScriptProperties(), n = function (k, d) { var x = parseFloat(String(p.getProperty(k) || '').replace(',', '.')); return isFinite(x) ? x : d; };
+  var p = _mcProps_(), n = function (k, d) { var x = parseFloat(String(p.getProperty(k) || '').replace(',', '.')); return isFinite(x) ? x : d; };
   var core = String(p.getProperty('MC_DEFROST_CORE_MAX') || '').trim();
   return { maxH: n('MC_DEFROST_MAX_H', 12), measureH: n('MC_DEFROST_MEASURE_H', 4), coreMax: core === '' ? null : parseFloat(core.replace(',', '.')),
     prodStart: String(p.getProperty('MC_PRODUCTION_START') || '08:00'), basis: String(p.getProperty('MC_DEFROST_BASIS') || 'ППК, ККТ 4: размораживание не более 12 ч, контроль t° в толще каждые 4 ч') };
@@ -447,7 +447,7 @@ function mcSaveProcessingSettings(json, token) {
   var op = null;
   try { op = _beginOp_(token, 'haccp', 'PROCESSING_SETTINGS', 'Обработка сырья', null, null); } catch (e) { return _failFrom_(e); }
   try {
-    var d = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}), p = PropertiesService.getScriptProperties(), ch = {};
+    var d = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}), p = _mcProps_(), ch = {};
     [['maxH', 'MC_DEFROST_MAX_H'], ['measureH', 'MC_DEFROST_MEASURE_H'], ['coreMax', 'MC_DEFROST_CORE_MAX'], ['prodStart', 'MC_PRODUCTION_START'], ['basis', 'MC_DEFROST_BASIS']].forEach(function (x) {
       if (d[x[0]] === undefined) return; var v = String(d[x[0]]).trim();
       if (x[0] !== 'basis' && x[0] !== 'prodStart' && v !== '' && !isFinite(parseFloat(v.replace(',', '.')))) throw new Error('VALIDATION: ' + x[1] + ' — число');

@@ -36,14 +36,14 @@ function _dpRows_() {
 }
 /** Действующие связи: код блюда → {fileId, preview}. Кэш 5 минут, сбрасывается при каждой привязке. */
 function _dpLinked_() {
-  var cache = null; try { cache = CacheService.getScriptCache(); var hit = cache.get('mc_dp_links'); if (hit) return JSON.parse(hit); } catch (e) {}
+  var cache = null; try { cache = _mcCache_(); var hit = cache.get('mc_dp_links'); if (hit) return JSON.parse(hit); } catch (e) {}
   var map = {}; _dpRows_().forEach(function (x) { if (x.active) map[x.code] = { fileId: x.fileId, preview: x.preview }; });
   try { if (cache) cache.put('mc_dp_links', JSON.stringify(map), 300); } catch (e) {}
   return map;
 }
 /** Сбросить кэш связей после привязки. Список файлов папки от привязки не меняется; tree — в папку добавлен файл
     (фото из карточки): экран перечитает папку с Диска. */
-function _dpDropCache_(tree) { try { CacheService.getScriptCache().remove('mc_dp_links'); if (tree) CacheService.getScriptCache().remove('mc_dp_tree_full'); } catch (e) {} try { if (typeof uiDropPhotoCache_ === 'function') uiDropPhotoCache_(); } catch (e) {} }
+function _dpDropCache_(tree) { try { _mcCache_().remove('mc_dp_links'); if (tree) _mcCache_().remove('mc_dp_tree_full'); } catch (e) {} try { if (typeof uiDropPhotoCache_ === 'function') uiDropPhotoCache_(); } catch (e) {} }
 /** Фото блюда для карточки и списков: сначала подтверждённая связь, потом прежний поиск по имени файла. */
 function _dpPhotoOf_(code, name, file, pmap) {
   var l = _dpLinked_()[String(code || '')]; if (l) return l.fileId;
@@ -109,7 +109,7 @@ function _dpDishes_() {
 /* ---------- папка «Фото блюд» со всеми подпапками ---------- */
 /** Список файлов папки. После привязки экран перечитывает его из кэша (10 минут), «Проверить папку снова» — с Диска. */
 function _dpTree_(fresh) {
-  if (!fresh) try { var hit = CacheService.getScriptCache().get('mc_dp_tree_full'); if (hit) return JSON.parse(hit); } catch (e) {}
+  if (!fresh) try { var hit = _mcCache_().get('mc_dp_tree_full'); if (hit) return JSON.parse(hit); } catch (e) {}
   var out = [], q = [{ f: DriveApp.getFolderById(PHOTO_FOLDER_ID), path: '', depth: 0 }];
   while (q.length) {
     var it = q.shift(), files = it.f.getFiles();
@@ -121,14 +121,14 @@ function _dpTree_(fresh) {
     var subs = it.f.getFolders();
     while (subs.hasNext()) { var s = subs.next(); if (s.getName() === MC_DP_PREVIEW_DIR_) continue; q.push({ f: s, path: (it.path ? it.path + ' / ' : '') + s.getName(), depth: it.depth + 1 }); }
   }
-  try { CacheService.getScriptCache().put('mc_dp_tree', JSON.stringify(out.map(function (x) { return x.id; })), 21600); } catch (e) {}
-  try { CacheService.getScriptCache().put('mc_dp_tree_full', JSON.stringify(out), 600); } catch (e) {}   // больше 100 КБ — не кэшируется, читается с Диска
+  try { _mcCache_().put('mc_dp_tree', JSON.stringify(out.map(function (x) { return x.id; })), 21600); } catch (e) {}
+  try { _mcCache_().put('mc_dp_tree_full', JSON.stringify(out), 600); } catch (e) {}   // больше 100 КБ — не кэшируется, читается с Диска
   return out;
 }
 /** Файл лежит в «Фото блюд» (с подпапками) или записан в реестре фото — только такие отдаёт getPhoto. */
 function _dpAllowed_(fileId) {
   fileId = String(fileId || ''); if (!fileId) return false;
-  try { var ids = CacheService.getScriptCache().get('mc_dp_tree'); if (ids && JSON.parse(ids).indexOf(fileId) >= 0) return true; } catch (e) {}
+  try { var ids = _mcCache_().get('mc_dp_tree'); if (ids && JSON.parse(ids).indexOf(fileId) >= 0) return true; } catch (e) {}
   try { var pm = typeof _uiPhotoMap_ === 'function' ? _uiPhotoMap_() : {}; for (var k in pm) if (pm[k] === fileId) return true; } catch (e) {}   // корень папки (кэш 5 мин)
   if (_dpRows_().some(function (x) { return x.fileId === fileId || x.preview === fileId; })) return true;
   try {   // подняться по папкам-родителям до «Фото блюд» (не глубже 8 уровней)

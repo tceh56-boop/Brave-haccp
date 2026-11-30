@@ -87,7 +87,7 @@ function _v89Sha_(x) { return _v89Hex_(Utilities.computeDigest(Utilities.DigestA
 function _v89ShaBytes_(bytes) { return _v89Hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)); }
 function _v89Id_(p) { return p + '-' + Utilities.formatDate(new Date(), _mcTz_(), 'yyyyMMdd') + '-' + Utilities.getUuid().slice(0, 8).toUpperCase(); }
 function _v89Who_(s) { return s ? String(s.fullName || s.name || '') : 'Система'; }
-function _v89Props_() { return PropertiesService.getScriptProperties(); }
+function _v89Props_() { return _mcProps_(); }
 function _v89Prop_(k, d) { try { var v = _v89Props_().getProperty(k); return v === null || v === undefined || v === '' ? d : v; } catch (e) { return d; } }
 
 /* ---------------- время в часовом поясе площадки ---------------- */
