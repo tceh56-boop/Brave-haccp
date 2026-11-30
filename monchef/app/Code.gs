@@ -6795,7 +6795,9 @@ function _mcAvailableBase_(name, unit, allowExpired) {
   // ТЗ §3: партии под синонимом названия считаются по ProductID из состава ТТК
   var pid = ''; try { if (!_MC_PID_CACHE_) _MC_PID_CACHE_ = _ttkPidByProdKey_(); pid = _MC_PID_CACHE_[key] || ''; } catch (e) {}
   var t0 = new Date(); t0 = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate());
+  var siteSkip = null; try { if (typeof _v97SkipRows_ === 'function') siteSkip = _v97SkipRows_(v, null); } catch (eS) {}   // V102 MC-015: склады своей площадки
   for (var i = 1; i < v.length; i++) {
+    if (siteSkip && siteSkip[i]) continue;
     var r = v[i]; if ((_prodKey_(r[1]) !== key && !(pid && String(r[17] || '') === pid)) || String(r[10] || 'active') !== 'active') continue;
     var rem = parseFloat(r[9]) || 0; if (rem <= 0 || !_unitsCompatible_(r[2], unit || 'г')) continue;
     var ex = _parseDate_(r[5]); if (!allowExpired && ex && ex.getTime && ex.getTime() < t0.getTime()) continue;
@@ -6813,8 +6815,11 @@ function _fifoConsume_(name, unit, qty, opts) {
   var matches = [];
   // V102 (MC-018/025): заблокированные партии (карантин, отзыв, блокировка) и п/ф собственного производства без утверждённого срока в расход не идут
   var blk = {}; try { if (!opts.allowBlocked && typeof _v71Blocked_ === 'function') blk = _v71Blocked_(); } catch (eB) {}
+  // V102 (MC-015): при нескольких площадках — только склады площадки (opts.site или площадка сотрудника); чужая площадка не списывает
+  var siteSkip = null; try { if (typeof _v97SkipRows_ === 'function') siteSkip = _v97SkipRows_(v, opts.site || null); } catch (eS) {}
   for (var i = 1; i < v.length; i++) {
     var r = v[i];
+    if (siteSkip && siteSkip[i]) continue;
     // ТЗ §3: та же позиция — по названию или по ProductID (синонимы названий из реестра)
     if (_prodKey_(r[1]) !== nameKey && !(opts.productId && String(r[17] || '') === String(opts.productId))) continue;
     if (String(r[10] || 'active') !== 'active') continue;

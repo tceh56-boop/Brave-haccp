@@ -18,9 +18,30 @@ var MC_V97_SITE_ = 'Площадки_V97', MC_V97_SITE_HEAD_ = ['SiteID', 'На�
 var MC_V97_WH_ = 'Склады_V97', MC_V97_WH_HEAD_ = ['WarehouseID', 'SiteID', 'Название', 'Статус', 'Создал', 'Создано', 'Изменено'];
 var MC_V97_LOC_ = 'Склады_Места_V97', MC_V97_LOC_HEAD_ = ['LocationID', 'WarehouseID', 'Назначил', 'Назначено'];
 var MC_V97_TR_ = 'Перемещения_V97', MC_V97_TR_HEAD_ = ['TransferID', 'Создано', 'Со склада', 'На склад', 'Статус', 'Позиции (JSON)', 'Отправил', 'Отправлено', 'Принял', 'Принято',
-  'Расхождения (JSON)', 'Комментарий', 'Закрыл', 'Закрыто', 'Причина закрытия', 'OperationID'];
+  'Расхождения (JSON)', 'Комментарий', 'Закрыл', 'Закрыто', 'Причина закрытия', 'OperationID',
+  'Создал', 'Передано в доставку', 'Перевозчик'];   // V102 MC-015: столбцы в конце — старые записи не сдвигаются
 var MC_V97_CH_RU_ = { HALL: 'зал', DELIVERY: 'доставка', BANQUET: 'банкет' };
-var MC_V97_TR_RU_ = { SENT: 'в пути', PARTIAL: 'принято частично', RECEIVED: 'принято', CLOSED: 'закрыто с недостачей', CANCELLED: 'отменено' };
+// V102 MC-015: полный жизненный цикл — создано → отправлено → в пути → принято частично / полностью; расхождение; отказ (возврат отправителю)
+var MC_V97_TR_RU_ = { CREATED: 'создано (не отправлено)', SENT: 'отправлено', IN_TRANSIT: 'в пути', PARTIAL: 'принято частично', RECEIVED: 'принято полностью',
+  DISCREPANCY: 'расхождение', REFUSED: 'отказ получателя (возврат отправителю)', RETURNED: 'отказ получателя: возвращено отправителю', DONE: 'завершено: принято частично, остальное возвращено', CLOSED: 'закрыто с недостачей', CANCELLED: 'отменено' };
+var MC_V97_TR_OPEN_ = /^(SENT|IN_TRANSIT|PARTIAL|DISCREPANCY|REFUSED)$/;
+/** V102 MC-015: сколько по строке ещё «в пути» к получателю (не принято, не списано, не отказано). */
+function _v97Left_(l) { return _v97R3_((Number(l.qty) || 0) - (l.received || 0) - (l.lost || 0) - (l.refused || 0)); }
+/** V102 MC-015: отказано, но ещё не возвращено на склад отправителя. */
+function _v97RetPending_(l) { return _v97R3_((l.refused || 0) - (l.returned || 0)); }
+/** V102 MC-015: статус по строкам. Пока что-то в пути или ждёт возврата — открыт; иначе — итог. */
+function _v97TrStatus_(TL, cur) {
+  var sum = function (f) { return TL.reduce(function (a, l) { return a + (f(l) || 0); }, 0); };
+  var left = sum(_v97Left_), ret = sum(_v97RetPending_), rec = sum(function (l) { return l.received; }), lost = sum(function (l) { return l.lost; }), gap = sum(function (l) { return l.gap ? l.gap.qty : 0; });
+  if (left <= 0.0005 && ret <= 0.0005) return lost > 0.0005 ? 'CLOSED' : rec <= 0.0005 ? 'RETURNED' : sum(function (l) { return l.refused; }) > 0.0005 ? 'DONE' : 'RECEIVED';
+  if (gap > 0.0005) return 'DISCREPANCY';
+  if (ret > 0.0005) return 'REFUSED';
+  if (rec > 0.0005) return 'PARTIAL';
+  return cur === 'IN_TRANSIT' ? 'IN_TRANSIT' : 'SENT';
+}
+function _v97TrHead_() { _v92Sh_(MC_V97_TR_, MC_V97_TR_HEAD_); try { _v102EnsureCols_(MC_V97_TR_, MC_V97_TR_HEAD_); } catch (e) {} }
+/** V102 MC-015: может ли сотрудник действовать за площадку склада (своя площадка; см. zz_MonChef_V102_Sites.gs). */
+function _v97SiteOk_(op, whId) { try { return typeof _v102SiteGuard_ !== 'function' || _v102SiteGuard_(op.session, _v97SiteOfWh_(whId)); } catch (e) { return true; } }
 var MC_V97_J36_EXTRA_ = ['Площадка', 'Канал продаж'];
 var _V97_SITE_ = null;   // площадка продажи на время записи (списание только с её складов)
 
@@ -55,7 +76,7 @@ function _v97WhOfRow_(r, L) { if (String(r[10]) === 'transit') return 'TRANSIT';
 function _v97SiteOfWh_(id, W) { var w = (W || _v97Whs_()).filter(function (x) { return x.id === id; })[0]; return w ? w.site : ''; }
 /** Списание продажи: строки партий, которые не на складах площадки (если площадок больше одной). */
 function _v97SkipRows_(v, site) {
-  site = site || _V97_SITE_; if (!site) return null;
+  site = site || _V97_SITE_ || (typeof _v102CurSite_ === 'function' ? _v102CurSite_() : null); if (!site) return null;   // V102 MC-015: иначе — площадка сотрудника
   var W = _v97Whs_(), sites = {}; W.forEach(function (w) { sites[w.site] = 1; });
   if (Object.keys(sites).length <= 1 && sites[site]) return null;
   var mine = {}; W.forEach(function (w) { if (w.site === site) mine[w.id] = 1; });
@@ -105,7 +126,8 @@ function _v97TrView_(r, W) {
   try { L = JSON.parse(String(r['Позиции (JSON)'] || '[]')); } catch (e) {} try { D = JSON.parse(String(r['Расхождения (JSON)'] || '[]')); } catch (e) {}
   var f = function (x) { return x instanceof Date ? Utilities.formatDate(x, _mcTz_(), 'dd.MM.yyyy HH:mm') : String(x || ''); };
   return { id: String(r.TransferID), from: String(r['Со склада']), fromName: nm(String(r['Со склада'])), to: String(r['На склад']), toName: nm(String(r['На склад'])), status: String(r['Статус']),
-    statusRu: MC_V97_TR_RU_[r['Статус']] || r['Статус'], lines: L.map(function (l) { l.left = _v97R3_(l.qty - (l.received || 0) - (l.lost || 0)); return l; }), gaps: D,
+    statusRu: MC_V97_TR_RU_[r['Статус']] || r['Статус'], lines: L.map(function (l) { l.left = _v97Left_(l); l.retPending = _v97RetPending_(l); return l; }), gaps: D, open: MC_V97_TR_OPEN_.test(String(r['Статус'])),
+    createdBy: String(r['Создал'] || ''), carrier: String(r['Перевозчик'] || ''), pickedAt: f(r['Передано в доставку']),
     sentBy: String(r['Отправил'] || ''), sentAt: f(r['Отправлено']), recBy: String(r['Принял'] || ''), recAt: f(r['Принято']), comment: String(r['Комментарий'] || ''), closeReason: String(r['Причина закрытия'] || '') };
 }
 
@@ -151,7 +173,7 @@ function v97SaveWarehouse(json, token) {
       if (!site || !site.active) return _v97Fail_(op, 'VALIDATION', 'Выберите действующую площадку');
       if (W.some(function (x) { return x.site === site.id && x.name.toLowerCase() === name.toLowerCase() && (!cur || x.id !== cur.id); })) return _v97Fail_(op, 'DUPLICATE', 'Склад «' + name + '» на этой площадке уже есть');
       if (cur && (st === 'INACTIVE' || site.id !== cur.site)) {
-        var left = _v97Stock_(cur.id).length, tr = _v92Rows_(MC_V97_TR_).some(function (r) { return /SENT|PARTIAL/.test(String(r['Статус'])) && (String(r['На склад']) === cur.id || String(r['Со склада']) === cur.id); });
+        var left = _v97Stock_(cur.id).length, tr = _v92Rows_(MC_V97_TR_).some(function (r) { return /^(CREATED|SENT|IN_TRANSIT|PARTIAL|DISCREPANCY|REFUSED)$/.test(String(r['Статус'])) && (String(r['На склад']) === cur.id || String(r['Со склада']) === cur.id); });
         if (left) return _v97Fail_(op, 'VALIDATION', 'На складе ' + left + ' партий с остатком — сначала переместите или спишите');
         if (tr) return _v97Fail_(op, 'VALIDATION', 'Есть незавершённые перемещения этого склада');
       }
@@ -188,19 +210,27 @@ function v97AssignLocation(json, token) {
 }
 
 /* ---------------- перемещение между складами ---------------- */
-function _v97Tr_(id) { return _v92Rows_(MC_V97_TR_).filter(function (r) { return String(r.TransferID) === String(id || ''); })[0] || null; }
-/** Отправить: {from, to, lines: [{batchId, qty}], comment?, confirm}. Количество — в единице партии. */
+function _v97Tr_(id) { _v97TrHead_(); return _v92Rows_(MC_V97_TR_).filter(function (r) { return String(r.TransferID) === String(id || ''); })[0] || null; }
+/** Отправить: {from, to, lines: [{batchId, qty}], comment?, confirm}. Количество — в единице партии.
+ *  V102 MC-015: {draft: true} — только создать (статус «создано», склад не двигается); {fromDraft: id} — отправить созданное (повторная проверка партий). */
 function v97TransferSend(json, token) {
   var op = null; try { op = _beginOp_(token, 'stock', 'V97_TRANSFER_SEND', 'Склад', null, null); } catch (e) { return _failFrom_(e); }
   try {
-    var d = _mcBlJson_(json) || {}, lines = d.lines || [];
+    var d = _mcBlJson_(json) || {}, lines = d.lines || [], DR = null;
     if (op.session.dev) return _v97Fail_(op, 'FORBIDDEN', 'Технический доступ склад не двигает');
     if (d.confirm !== true) return _v97Fail_(op, 'VALIDATION', 'Подтвердите отправку галочкой');
+    if (d.fromDraft) {
+      DR = _v97Tr_(d.fromDraft); if (!DR) return _v97Fail_(op, 'NOT_FOUND', 'Перемещение не найдено');
+      if (String(DR['Статус']) !== 'CREATED') return _v97Fail_(op, 'VALIDATION', 'Перемещение ' + DR.TransferID + ': ' + (MC_V97_TR_RU_[DR['Статус']] || DR['Статус']) + ' — отправлять нечего');
+      d.from = DR['Со склада']; d.to = DR['На склад']; d.comment = d.comment || DR['Комментарий'];
+      lines = JSON.parse(String(DR['Позиции (JSON)'] || '[]')).map(function (l) { return { batchId: l.batchId, qty: l.qty }; });
+    }
     if (!lines.length) return _v97Fail_(op, 'VALIDATION', 'Добавьте партии для перемещения');
     return _withLock_(function () {
       var W = _v97Whs_(), from = W.filter(function (x) { return x.id === String(d.from || ''); })[0], to = W.filter(function (x) { return x.id === String(d.to || ''); })[0];
       if (!from || !to || !from.active || !to.active) return _v97Fail_(op, 'VALIDATION', 'Выберите действующие склады отправителя и получателя');
       if (from.id === to.id) return _v97Fail_(op, 'VALIDATION', 'Склад отправителя и получателя совпадают');
+      if (!_v97SiteOk_(op, from.id)) return _v97Fail_(op, 'FORBIDDEN', 'Отправляет сотрудник площадки склада «' + from.name + '» — вы закреплены за другой площадкой');
       var L = _v97LocWh_(), res = _v71Reserved_(), seen = {}, plan = [];
       for (var k = 0; k < lines.length; k++) {   // сначала проверка всех строк — затем движение
         var ln = lines[k], id = String(ln.batchId || ''), b = _bcFind_(id), q = _v97R3_(String(ln.qty).replace(',', '.'));
@@ -214,7 +244,16 @@ function v97TransferSend(json, token) {
         if ((res[id] || 0) > rem - q + 0.0005) return _v97Fail_(op, 'VALIDATION', 'Партия ' + id + ' в резерве банкета (' + res[id] + ' ' + b.v[2] + ') — снимите резерв или переместите меньше');
         plan.push({ b: b, q: q, rem: rem });
       }
-      var tid = 'TR-' + Utilities.formatDate(new Date(), _mcTz_(), 'yyyyMMdd') + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase(), who = _author_(op).фио, out = [];
+      var tid = DR ? String(DR.TransferID) : 'TR-' + Utilities.formatDate(new Date(), _mcTz_(), 'yyyyMMdd') + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase(), who = _author_(op).фио, out = [];
+      if (d.draft === true) {   // V102 MC-015: «создано» — партии проверены, но остаются на складе и доступны
+        var dl = plan.map(function (p) { return { batchId: String(p.b.v[0]), product: String(p.b.v[1]), qty: p.q, unit: String(p.b.v[2]), received: 0, lost: 0, got: [] }; });
+        _v97TrHead_();
+        _v93Write_(MC_V97_TR_, MC_V97_TR_HEAD_, { TransferID: tid, 'Создано': new Date(), 'Со склада': from.id, 'На склад': to.id, 'Статус': 'CREATED', 'Позиции (JSON)': JSON.stringify(dl),
+          'Комментарий': _v97S_(d.comment).slice(0, 300), OperationID: op.id, 'Создал': who });
+        _audit_(op, 'V97_TRANSFER_CREATE', MC_V97_TR_, tid, null, { со_склада: from.name, на_склад: to.name, позиции: dl.map(function (l) { return l.product + ' ' + l.qty + ' ' + l.unit + ' (' + l.batchId + ')'; }) });
+        _endOp_(op);
+        return _ok_({ id: tid, status: 'CREATED', statusRu: MC_V97_TR_RU_.CREATED, from: from.name, to: to.name, lines: dl }, op.id);
+      }
       plan.forEach(function (p) {
         var target = p.q < p.rem - 0.0005 ? _mcBlSplitCore_(op, p.b, p.q, 'перемещение ' + tid + ' на склад «' + to.name + '»') : p.b, loc = String(target.v[14] || '');
         _bcSetStatus_(target, 'transit');
@@ -223,8 +262,11 @@ function v97TransferSend(json, token) {
         try { _mcCreateTraceLink_('BATCH', String(target.v[0]), 'MOVE', 'WAREHOUSE', to.id, { actor: who, source: tid, weight: p.q, unit: target.v[2] }); } catch (e) {}
         out.push({ batchId: String(target.v[0]), parent: target === p.b ? '' : String(p.b.v[0]), product: String(target.v[1]), qty: p.q, unit: String(target.v[2]), fromLocation: loc, received: 0, lost: 0, got: [] });
       });
-      _v93Write_(MC_V97_TR_, MC_V97_TR_HEAD_, { TransferID: tid, 'Создано': new Date(), 'Со склада': from.id, 'На склад': to.id, 'Статус': 'SENT', 'Позиции (JSON)': JSON.stringify(out), 'Отправил': who, 'Отправлено': new Date(),
-        'Комментарий': _v97S_(d.comment).slice(0, 300), OperationID: op.id });
+      _v97TrHead_();
+      var rowT = { TransferID: tid, 'Создано': DR ? DR['Создано'] : new Date(), 'Со склада': from.id, 'На склад': to.id, 'Статус': 'SENT', 'Позиции (JSON)': JSON.stringify(out), 'Отправил': who, 'Отправлено': new Date(),
+        'Комментарий': _v97S_(d.comment).slice(0, 300), OperationID: op.id, 'Создал': DR ? DR['Создал'] : who };
+      if (DR) rowT._row = DR._row;
+      _v93Write_(MC_V97_TR_, MC_V97_TR_HEAD_, rowT);
       _audit_(op, 'V97_TRANSFER_SEND', MC_V97_TR_, tid, null, { со_склада: from.name, на_склад: to.name, позиции: out.map(function (l) { return l.product + ' ' + l.qty + ' ' + l.unit + ' (' + l.batchId + ')'; }) });
       _endOp_(op);
       return _ok_({ id: tid, from: from.name, to: to.name, lines: out }, op.id);
@@ -240,13 +282,14 @@ function v97TransferReceive(json, token) {
     if (d.confirm !== true) return _v97Fail_(op, 'VALIDATION', 'Подтвердите приёмку галочкой');
     return _withLock_(function () {
       var T = _v97Tr_(d.id); if (!T) return _v97Fail_(op, 'NOT_FOUND', 'Перемещение не найдено');
-      if (!/^(SENT|PARTIAL)$/.test(String(T['Статус']))) return _v97Fail_(op, 'VALIDATION', 'Перемещение ' + T.TransferID + ': ' + (MC_V97_TR_RU_[T['Статус']] || T['Статус']) + ' — принимать нечего');
+      if (!MC_V97_TR_OPEN_.test(String(T['Статус']))) return _v97Fail_(op, 'VALIDATION', 'Перемещение ' + T.TransferID + ': ' + (MC_V97_TR_RU_[T['Статус']] || T['Статус']) + ' — принимать нечего');
       var W = _v97Whs_(), to = W.filter(function (x) { return x.id === String(T['На склад']); })[0] || { id: String(T['На склад']), name: String(T['На склад']) }, L = _v97LocWh_(), TL = JSON.parse(String(T['Позиции (JSON)'] || '[]')), plan = [];
+      if (!_v97SiteOk_(op, to.id)) return _v97Fail_(op, 'FORBIDDEN', 'Принимает сотрудник площадки склада «' + to.name + '» — вы закреплены за другой площадкой');
       if (!lines.length) return _v97Fail_(op, 'VALIDATION', 'Укажите, что принято');
       for (var k = 0; k < lines.length; k++) {
         var ln = lines[k], tl = TL.filter(function (x) { return x.batchId === String(ln.batchId || ''); })[0], q = _v97R3_(String(ln.qty).replace(',', '.'));
         if (!tl) return _v97Fail_(op, 'VALIDATION', 'Партии ' + ln.batchId + ' нет в перемещении');
-        var left = _v97R3_(tl.qty - (tl.received || 0) - (tl.lost || 0));
+        var left = _v97Left_(tl);
         if (!(q > 0) || q > left + 0.0005) return _v97Fail_(op, 'VALIDATION', tl.product + ': принять больше нуля и не больше ' + left + ' ' + tl.unit);
         var loc = _mcBlLoc_(ln.locationId);
         if (!loc || !loc.active || (L[loc.id] || 'WH-MAIN') !== to.id) return _v97Fail_(op, 'VALIDATION', tl.product + ': выберите место хранения склада «' + to.name + '»');
@@ -261,11 +304,12 @@ function v97TransferReceive(json, token) {
         _mcBlSetLocation_(target, p.loc.id); _bcSetStatus_(target, 'active');
         _mcBlEvent_(op, target.v[0], 'MOVE', { qty: p.q, unit: target.v[2], from: 'в пути', to: p.loc.id, reason: 'принято по перемещению ' + T.TransferID + ' на склад «' + to.name + '»', doc: T.TransferID, before: { status: 'transit' }, after: { location: p.loc.id, status: 'active' } });
         try { _mcCreateTraceLink_('BATCH', String(target.v[0]), 'MOVE', 'LOCATION', p.loc.id, { actor: who, source: T.TransferID, weight: p.q, unit: target.v[2] }); } catch (e) {}
-        p.tl.received = _v97R3_((p.tl.received || 0) + p.q); (p.tl.got = p.tl.got || []).push({ batchId: String(target.v[0]), qty: p.q, location: p.loc.id });
+        p.tl.received = _v97R3_((p.tl.received || 0) + p.q); (p.tl.got = p.tl.got || []).push({ batchId: String(target.v[0]), qty: p.q, location: p.loc.id, at: new Date().toISOString(), by: who });
+        if (p.tl.gap && p.tl.gap.qty > _v97Left_(p.tl)) { p.tl.gap.qty = _v97Left_(p.tl); if (!(p.tl.gap.qty > 0.0005)) delete p.tl.gap; }   // нашлось — расхождение уменьшается
       });
-      var open = TL.filter(function (x) { return _v97R3_(x.qty - (x.received || 0) - (x.lost || 0)) > 0.0005; });
-      T['Позиции (JSON)'] = JSON.stringify(TL); T['Статус'] = open.length ? 'PARTIAL' : 'RECEIVED'; T['Принял'] = who; T['Принято'] = new Date();
-      T['Расхождения (JSON)'] = JSON.stringify(open.map(function (x) { return { batchId: x.batchId, product: x.product, left: _v97R3_(x.qty - (x.received || 0) - (x.lost || 0)), unit: x.unit }; }));
+      var open = TL.filter(function (x) { return _v97Left_(x) > 0.0005; });
+      T['Позиции (JSON)'] = JSON.stringify(TL); T['Статус'] = _v97TrStatus_(TL, String(T['Статус'])); T['Принял'] = who; T['Принято'] = new Date();
+      T['Расхождения (JSON)'] = JSON.stringify(open.map(function (x) { return { batchId: x.batchId, product: x.product, left: _v97Left_(x), unit: x.unit, gap: x.gap || null }; }));
       _v93Write_(MC_V97_TR_, MC_V97_TR_HEAD_, T);
       _audit_(op, 'V97_TRANSFER_RECEIVE', MC_V97_TR_, T.TransferID, null, { принято: plan.map(function (p) { return p.tl.product + ' ' + p.q + ' ' + p.tl.unit + ' → ' + p.loc.name; }), статус: T['Статус'] });
       _endOp_(op);
@@ -283,9 +327,10 @@ function v97TransferCancel(json, token) {
     if (why.length < 5) return _v97Fail_(op, 'VALIDATION', 'Укажите причину отмены (не короче 5 символов)');
     return _withLock_(function () {
       var T = _v97Tr_(d.id); if (!T) return _v97Fail_(op, 'NOT_FOUND', 'Перемещение не найдено');
-      if (String(T['Статус']) !== 'SENT') return _v97Fail_(op, 'VALIDATION', 'Отменить можно, пока ничего не принято (сейчас: ' + (MC_V97_TR_RU_[T['Статус']] || T['Статус']) + ')');
+      if (!/^(CREATED|SENT|IN_TRANSIT)$/.test(String(T['Статус']))) return _v97Fail_(op, 'VALIDATION', 'Отменить можно, пока ничего не принято (сейчас: ' + (MC_V97_TR_RU_[T['Статус']] || T['Статус']) + ')');
+      if (!_v97SiteOk_(op, String(T['Со склада']))) return _v97Fail_(op, 'FORBIDDEN', 'Отменяет сотрудник площадки отправителя');
       var TL = JSON.parse(String(T['Позиции (JSON)'] || '[]'));
-      TL.forEach(function (l) { var b = _bcFind_(l.batchId); if (!b || String(b.v[10]) !== 'transit') return; _bcSetStatus_(b, 'active');
+      if (String(T['Статус']) !== 'CREATED') TL.forEach(function (l) { var b = _bcFind_(l.batchId); if (!b || String(b.v[10]) !== 'transit') return; _bcSetStatus_(b, 'active');
         _mcBlEvent_(op, l.batchId, 'MOVE', { qty: l.qty, unit: l.unit, from: 'в пути', to: l.fromLocation, reason: 'перемещение ' + T.TransferID + ' отменено: ' + why, doc: T.TransferID, before: { status: 'transit' }, after: { status: 'active', location: l.fromLocation } }); });
       T['Статус'] = 'CANCELLED'; T['Закрыл'] = _author_(op).фио; T['Закрыто'] = new Date(); T['Причина закрытия'] = why;
       _v93Write_(MC_V97_TR_, MC_V97_TR_HEAD_, T);
@@ -304,22 +349,24 @@ function v97TransferClose(json, token) {
     if (why.length < 5) return _v97Fail_(op, 'VALIDATION', 'Укажите причину недостачи (не короче 5 символов)');
     return _withLock_(function () {
       var T = _v97Tr_(d.id); if (!T) return _v97Fail_(op, 'NOT_FOUND', 'Перемещение не найдено');
-      if (!/^(SENT|PARTIAL)$/.test(String(T['Статус']))) return _v97Fail_(op, 'VALIDATION', 'Закрывать нечего (сейчас: ' + (MC_V97_TR_RU_[T['Статус']] || T['Статус']) + ')');
+      if (!MC_V97_TR_OPEN_.test(String(T['Статус']))) return _v97Fail_(op, 'VALIDATION', 'Закрывать нечего (сейчас: ' + (MC_V97_TR_RU_[T['Статус']] || T['Статус']) + ')');
+      if (!_v97SiteOk_(op, String(T['Со склада'])) && !_v97SiteOk_(op, String(T['На склад']))) return _v97Fail_(op, 'FORBIDDEN', 'Недостачу закрывает сотрудник площадки отправителя или получателя');
       var TL = JSON.parse(String(T['Позиции (JSON)'] || '[]')), lost = [];
+      if (TL.some(_v97RetPending_)) return _v97Fail_(op, 'VALIDATION', 'Есть отказ, не возвращённый отправителю: сначала «Принять возврат»');
       TL.forEach(function (l) {
-        var left = _v97R3_(l.qty - (l.received || 0) - (l.lost || 0)); if (!(left > 0.0005)) return;
+        var left = _v97Left_(l); if (!(left > 0.0005)) return;
         var b = _bcFind_(l.batchId); if (!b || String(b.v[10]) !== 'transit') return;
         var rem = Number(b.v[9]) || 0, q = Math.min(left, rem), price = Number(b.v[6]) || 0;
         b.sh.getRange(b.row, 9).setValue(_v97R3_((Number(b.v[8]) || 0) + q)); b.sh.getRange(b.row, 10).setValue(_v97R3_(rem - q)); b.v[9] = _v97R3_(rem - q);
         _bcSetStatus_(b, b.v[9] > 0.001 ? 'active' : 'consumed');
         _logStockOp_('Списание', b.v[1], q, b.v[2], price, 'Перемещение ' + T.TransferID, 'недостача при перемещении: ' + why);
         _mcBlEvent_(op, l.batchId, 'BATCH_WASTE', { qty: q, unit: b.v[2], reason: 'недостача при перемещении ' + T.TransferID + ': ' + why, doc: T.TransferID, before: { remain: rem }, after: { remain: b.v[9] } });
-        l.lost = _v97R3_((l.lost || 0) + q); lost.push({ batchId: l.batchId, product: l.product, qty: q, unit: l.unit, sum: Math.round(price * q * 100) / 100 });
+        l.lost = _v97R3_((l.lost || 0) + q); if (l.gap) l.gap.closed = true; lost.push({ batchId: l.batchId, product: l.product, qty: q, unit: l.unit, sum: Math.round(price * q * 100) / 100 });
       });
-      T['Позиции (JSON)'] = JSON.stringify(TL); T['Статус'] = 'CLOSED'; T['Закрыл'] = _author_(op).фио; T['Закрыто'] = new Date(); T['Причина закрытия'] = why; T['Расхождения (JSON)'] = JSON.stringify(lost);
+      T['Позиции (JSON)'] = JSON.stringify(TL); T['Статус'] = _v97TrStatus_(TL, String(T['Статус'])); T['Закрыл'] = _author_(op).фио; T['Закрыто'] = new Date(); T['Причина закрытия'] = why; T['Расхождения (JSON)'] = JSON.stringify(lost);
       _v93Write_(MC_V97_TR_, MC_V97_TR_HEAD_, T);
       _audit_(op, 'V97_TRANSFER_CLOSE', MC_V97_TR_, T.TransferID, null, { причина: why, списано: lost.map(function (x) { return x.product + ' ' + x.qty + ' ' + x.unit; }) });
-      _endOp_(op); return _ok_({ id: T.TransferID, status: 'CLOSED', lost: lost }, op.id);
+      _endOp_(op); return _ok_({ id: T.TransferID, status: T['Статус'], lost: lost }, op.id);
     });
   } catch (e) { if (op) _endOp_(op, 'FAILED'); return _failFrom_(e, op && op.id); }
 }
@@ -423,9 +470,13 @@ try {
     var s = ctx.s; if (!s || s.dev || !_mcRbHasExact_(s, 'stock') || !_book_().getSheetByName(MC_V97_TR_)) return [];
     var W = _v97Whs_(), out = [];
     _v92Rows_(MC_V97_TR_).forEach(function (r) {
-      var st = String(r['Статус']); if (!/SENT|PARTIAL/.test(st)) return; var v = _v97TrView_(r, W), act = _v87ModOk_(s, 'sites') ? { kind: 'open', module: 'sites', label: 'Перемещения' } : null;
-      if (st === 'SENT') out.push({ key: 'V97|in|' + v.id, group: 'now', source: 'Перемещения между складами', title: 'Принять перемещение ' + v.id + ' на склад «' + v.toName + '»', detail: 'Со склада «' + v.fromName + '»: ' + v.lines.map(function (l) { return l.product + ' ' + l.qty + ' ' + l.unit; }).slice(0, 4).join('; ') + '. Партии в пути не продаются и не идут в производство.', act: act });
-      else out.push({ key: 'V97|gap|' + v.id, group: 'now', source: 'Перемещения между складами', title: 'Перемещение ' + v.id + ': принято частично', detail: 'Не дошло: ' + v.gaps.map(function (g) { return g.product + ' ' + g.left + ' ' + g.unit; }).join('; ') + '. Найдите и примите или закройте с недостачей (списание с причиной).', act: act });
+      var st = String(r['Статус']); if (!MC_V97_TR_OPEN_.test(st)) return; var v = _v97TrView_(r, W), act = _v87ModOk_(s, 'sites') ? { kind: 'open', module: 'sites', label: 'Перемещения' } : null;
+      // V102 MC-015: каждой площадке — своё: получателю «принять», отправителю «принять возврат»
+      var okTo = typeof _v102SiteGuard_ !== 'function' || _v102SiteGuard_(s, _v97SiteOfWh_(v.to, W)), okFrom = typeof _v102SiteGuard_ !== 'function' || _v102SiteGuard_(s, _v97SiteOfWh_(v.from, W));
+      if (st === 'REFUSED') { if (okFrom && v.lines.some(function (l) { return l.retPending > 0; })) out.push({ key: 'V97|ret|' + v.id, group: 'now', source: 'Перемещения между складами', title: 'Принять возврат по перемещению ' + v.id + ' на склад «' + v.fromName + '»', detail: 'Получатель отказался: ' + v.lines.filter(function (l) { return l.retPending > 0; }).map(function (l) { return l.product + ' ' + l.retPending + ' ' + l.unit + (l.refuseReason ? ' (' + l.refuseReason + ')' : ''); }).join('; '), act: act }); return; }
+      if (!okTo) return;
+      if (st === 'SENT' || st === 'IN_TRANSIT') out.push({ key: 'V97|in|' + v.id, group: 'now', source: 'Перемещения между складами', title: 'Принять перемещение ' + v.id + ' на склад «' + v.toName + '»', detail: 'Со склада «' + v.fromName + '»: ' + v.lines.map(function (l) { return l.product + ' ' + l.qty + ' ' + l.unit; }).slice(0, 4).join('; ') + '. Партии в пути не продаются и не идут в производство.', act: act });
+      else out.push({ key: 'V97|gap|' + v.id, group: 'now', source: 'Перемещения между складами', title: 'Перемещение ' + v.id + ': ' + v.statusRu, detail: 'Не дошло: ' + v.gaps.map(function (g) { return g.product + ' ' + g.left + ' ' + g.unit; }).join('; ') + '. Найдите и примите или закройте с недостачей (списание с причиной).', act: act });
     });
     return out;
   });

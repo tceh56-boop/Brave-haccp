@@ -6588,17 +6588,27 @@ document.addEventListener('keydown', function (e) { if (VIEW && VIEW.id === 'pro
 
 /* ---------- V97: площадки, склады, перемещения между складами ---------- */
 VIEWS.sites = {
-  fns: { ssave: 'v97SaveSite', wsave: 'v97SaveWarehouse', lassign: 'v97AssignLocation', tsend: 'v97TransferSend', trec: 'v97TransferReceive', tcancel: 'v97TransferCancel', tclose: 'v97TransferClose' },
-  title: 'Площадки, склады и перемещения', sub: 'Площадка — точка продаж; склад площадки — набор мест хранения. Продажа списывает партии только со складов своей площадки. Перемещение между складами: отправили — партии «в пути» (не продаются и не идут в производство), приняли в места склада-получателя; недостачу закрывают с причиной.',
+  fns: { ssave: 'v97SaveSite', wsave: 'v97SaveWarehouse', lassign: 'v97AssignLocation', tsend: 'v97TransferSend', tdraft: 'v97TransferSend', tdisp: 'v97TransferSend', trec: 'v97TransferReceive', tcancel: 'v97TransferCancel', tclose: 'v97TransferClose',
+    tpick: 'v102TransferPickup', tgap: 'v102TransferGap', tref: 'v102TransferRefuse', tret: 'v102TransferReturn', esite: 'v102EmpSiteSave' },
+  title: 'Площадки, склады и перемещения', sub: 'Площадка — точка продаж; склад площадки — набор мест хранения. Сотрудник списывает и продаёт только со складов своей площадки. Перемещение: создано → отправлено → в пути (не продаётся и не идёт в производство) → принято полностью или частично; не хватает — расхождение; не подходит — отказ и возврат отправителю; недостачу закрывают с причиной.',
   acts: [['Обновить', 'load']],
   open: function (arg) { this._tab = arg || this._tab || 'whs'; this.h.load(); },
   h: {
     load: function () { var V = VIEWS.sites; vLoading(); vCall('v97Data', []).then(function (r) { var d = m9Ok(r); if (!d) { vBody(''); return; } V._d = d; V.h.render(); }); },
     tab: function (k) { VIEWS.sites._tab = k; VIEWS.sites.h.render(); },
     render: function () {
-      var V = VIEWS.sites, d = V._d || {}, k = V._tab || 'whs', act = (d.transfers || []).filter(function (t) { return /SENT|PARTIAL/.test(t.status); }).length;
-      vBody(m9Tabs([['whs', 'Площадки и склады'], ['tr', 'Перемещения' + (act ? ' (' + act + ' в пути)' : '')]], k) + '<div id="v97b">' + (k === 'tr' ? V.h.r_tr(d) : V.h.r_whs(d)) + '</div>');
+      var V = VIEWS.sites, d = V._d || {}, k = V._tab || 'whs', act = (d.transfers || []).filter(function (t) { return t.open; }).length;
+      vBody(m9Tabs([['whs', 'Площадки и склады'], ['tr', 'Перемещения' + (act ? ' (' + act + ' открыто)' : '')]].concat(d.staff ? [['staff', 'Сотрудники и площадки']] : []), k) +
+        (d.mySite && d.mySite.multi ? '<div class="dnote">Ваша площадка: <b>' + esc(d.mySite.name) + '</b> — списывать, отправлять и принимать можно только по её складам.</div>' : '') +
+        '<div id="v97b">' + (k === 'tr' ? V.h.r_tr(d) : k === 'staff' ? V.h.r_staff(d) : V.h.r_whs(d)) + '</div>');
     },
+    r_staff: function (d) {
+      var opts = [['', 'не закреплён'], ['*', 'все площадки']].concat((d.sites || []).filter(function (s) { return s.active; }).map(function (s) { return [s.id, s.name]; }));
+      return vCard('Сотрудники и площадки', '<div class="dnote">Сотрудник списывает, продаёт, отправляет и принимает только по складам своей площадки. Не закреплён: директор — все площадки, остальные — основная.</div>' +
+        vTable([{ k: 'name', l: 'Сотрудник' }, { k: 'role', l: 'Роль' }, { k: 'site', l: 'Сейчас' }, { l: 'Закрепить', html: true, f: function (e) {
+          return '<select id="mvf_es_' + esc(e.id) + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === e.siteId ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select> <input id="mvf_er_' + esc(e.id) + '" placeholder="причина" style="width:140px"> ' + vBtn('Сохранить', 'esite', e.id); } }], d.staff || [], null, '—'));
+    },
+    esite: function (id, btn) { vDo(btn, 'v102EmpSiteSave', [JSON.stringify({ employeeId: id, siteId: vV('es_' + id), reason: vV('er_' + id) })], function (x) { return x.name + ': ' + (x.site || 'не закреплён'); }, function () { VIEWS.sites.h.load(); }); },
     r_whs: function (d) {
       var c = d.can || {}, act = (d.sites || []).filter(function (s) { return s.active; }), wa = (d.warehouses || []).filter(function (w) { return w.active; });
       var h = vCard('Площадки', vTable([{ k: 'name', l: 'Площадка' }, { l: 'Адрес', f: function (s) { return s.address || '—'; } }, { l: 'Статус', html: true, f: function (s) { return vChip(s.active ? 'действует' : 'закрыта', s.active ? 'g' : '') + (s.virtual ? ' <small>по умолчанию — переименуйте</small>' : ''); } },
@@ -6633,20 +6643,25 @@ VIEWS.sites = {
         h += vCard('Новое перемещение', vForm([['tf', 'Со склада', 'select', from, wa.map(function (w) { return [w.id, w.name + ' (' + w.siteName + ')']; })], ['tt', 'На склад', 'select', (wa.filter(function (w) { return w.id !== from; })[0] || {}).id, wa.filter(function (w) { return w.id !== from; }).map(function (w) { return [w.id, w.name + ' (' + w.siteName + ')']; })], ['tc', 'Комментарий', 'text', '']]) +
           (src.length ? vTable([{ k: 'product', l: 'Продукт' }, { k: 'batchId', l: 'Партия' }, { l: 'Остаток', f: function (b) { return vNum(b.remain) + ' ' + b.unit; } }, { l: 'Годен до', f: function (b) { return b.expiry ? b.expiry.split('-').reverse().join('.') : '—'; } }, { l: 'Место', f: function (b) { return b.locationName || 'место не указано'; } },
             { l: 'Переместить', html: true, f: function (b) { return '<input id="mvf_tq_' + esc(b.batchId) + '" type="number" step="any" min="0" placeholder="0" style="width:90px"> ' + esc(b.unit); } }], src) : '<div class="dnote">На складе нет допущенных партий с остатком.</div>') +
-          '<div class="mvwide"><label class="mvchk"><input type="checkbox" id="mvf_tok"> Проверил: партии и количество верны, товар передаю</label></div><div class="mvbar">' + vBtn('Отправить', 'tsend', '', true) + '</div>');
+          '<div class="mvwide"><label class="mvchk"><input type="checkbox" id="mvf_tok"> Проверил: партии и количество верны, товар передаю</label></div><div class="mvbar">' + vBtn('Отправить', 'tsend', '', true) + vBtn('Сохранить без отправки («создано»)', 'tdraft', '') + '</div>');
       } else if (c.stock) h += '<div class="dnote">Для перемещения нужно не меньше двух действующих складов (вкладка «Площадки и склады»).</div>';
       h += (d.transfers || []).map(function (t) { return V.h.trCard(t, d); }).join('') || vCard('Перемещения', '<div class="dnote">Перемещений пока нет.</div>');
       return h;
     },
     trCard: function (t, d) {
-      var c = d.can || {}, to = (d.warehouses || []).filter(function (w) { return w.id === t.to; })[0] || { locations: [] }, open = /SENT|PARTIAL/.test(t.status), id = t.id;
-      var h = '<div class="mvb">' + vChip(t.statusRu, t.status === 'RECEIVED' ? 'g' : open ? 'a' : '') + ' <b>' + esc(id) + '</b> · «' + esc(t.fromName) + '» → «' + esc(t.toName) + '» · отправил ' + esc(t.sentBy) + ', ' + esc(t.sentAt) + (t.recBy ? ' · принял ' + esc(t.recBy) + ', ' + esc(t.recAt) : '') + (t.comment ? ' · ' + esc(t.comment) : '') + '</div>';
-      h += vTable([{ k: 'product', l: 'Продукт' }, { k: 'batchId', l: 'Партия' }, { l: 'Отправлено', f: function (l) { return vNum(l.qty) + ' ' + l.unit; } }, { l: 'Принято', f: function (l) { return vNum(l.received || 0) + ' ' + l.unit; } }, { l: 'Недостача', f: function (l) { return l.lost ? vNum(l.lost) + ' ' + l.unit : '—'; } }]
-        .concat(open && c.stock ? [{ l: 'Принять', html: true, f: function (l) { var i = t.lines.indexOf(l); if (!(l.left > 0)) return '—'; return '<input id="mvf_rq_' + esc(id) + '_' + i + '" type="number" step="any" value="' + l.left + '" style="width:90px"> ' + esc(l.unit) + ' в <select id="mvf_rl_' + esc(id) + '_' + i + '">' +
+      var c = d.can || {}, to = (d.warehouses || []).filter(function (w) { return w.id === t.to; })[0] || { locations: [] }, open = t.open, id = t.id;
+      var cTo = c.stock && t.canTo !== false, cFrom = c.stock && t.canFrom !== false, anyLeft = t.lines.some(function (l) { return l.left > 0; }), anyRet = t.lines.some(function (l) { return l.retPending > 0; });
+      var h = '<div class="mvb">' + vChip(t.statusRu, t.status === 'RECEIVED' ? 'g' : /DISCREPANCY|REFUSED/.test(t.status) ? 'r' : open || t.status === 'CREATED' ? 'a' : '') + ' <b>' + esc(id) + '</b> · «' + esc(t.fromName) + '» → «' + esc(t.toName) + '»' + (t.sentBy ? ' · отправил ' + esc(t.sentBy) + ', ' + esc(t.sentAt) : ' · создал ' + esc(t.createdBy)) + (t.carrier ? ' · в пути: ' + esc(t.carrier) + ', ' + esc(t.pickedAt) : '') + (t.recBy ? ' · принял ' + esc(t.recBy) + ', ' + esc(t.recAt) : '') + (t.comment ? ' · ' + esc(t.comment) : '') + '</div>';
+      h += vTable([{ k: 'product', l: 'Продукт' }, { k: 'batchId', l: 'Партия' }, { l: 'Отправлено', f: function (l) { return vNum(l.qty) + ' ' + l.unit; } }, { l: 'Принято', f: function (l) { return vNum(l.received || 0) + ' ' + l.unit; } }, { l: 'Недостача', f: function (l) { return l.lost ? vNum(l.lost) + ' ' + l.unit : '—'; } },
+        { l: 'Расхождение / отказ', f: function (l) { return [l.gap ? 'не хватает ' + vNum(l.gap.qty) + ' ' + l.unit + ' (' + l.gap.reason + ')' : '', l.refused ? 'отказ ' + vNum(l.refused) + ' ' + l.unit + (l.refuseReason ? ' (' + l.refuseReason + ')' : '') + (l.retPending > 0 ? ', ждёт возврата' : ', возвращено') : ''].filter(Boolean).join('; ') || '—'; } }]
+        .concat(open && cTo && anyLeft ? [{ l: 'Количество (принять / не хватает / отказ)', html: true, f: function (l) { var i = t.lines.indexOf(l); if (!(l.left > 0)) return '—'; return '<input id="mvf_rq_' + esc(id) + '_' + i + '" type="number" step="any" value="' + l.left + '" style="width:90px"> ' + esc(l.unit) + ' в <select id="mvf_rl_' + esc(id) + '_' + i + '">' +
           to.locations.filter(function (x) { return x.active; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</select>'; } }] : []), t.lines);
       if (t.closeReason) h += '<div class="dnote">' + (t.status === 'CANCELLED' ? 'Отменено: ' : 'Закрыто: ') + esc(t.closeReason) + '</div>';
-      if (open && c.stock) h += vForm([['rr_' + id, 'Причина (для отмены или недостачи)', 'text', ''], ['rok_' + id, 'Проверил: количество и места верны', 'check']]) + '<div class="mvbar">' + vBtn('Принять отмеченное', 'trec', id, true) +
-        (t.status === 'SENT' ? vBtn('Отменить перемещение', 'tcancel', id) : '') + vBtn('Закрыть с недостачей', 'tclose', id) + '</div>';
+      if (t.status === 'CREATED' && cFrom) h += vForm([['rr_' + id, 'Причина отмены', 'text', ''], ['rok_' + id, 'Проверил: партии и количество верны', 'check']]) + '<div class="mvbar">' + vBtn('Отправить', 'tdisp', id, true) + vBtn('Отменить', 'tcancel', id) + '</div>';
+      if (open && (cTo || cFrom)) h += vForm([['rr_' + id, 'Причина (отмена, расхождение, отказ, недостача)', 'text', ''], ['rok_' + id, 'Проверил: количество и места верны', 'check']].concat(cFrom && t.status === 'SENT' ? [['rc_' + id, 'Перевозчик', 'text', '']] : [])) + '<div class="mvbar">' +
+        (cTo && anyLeft ? vBtn('Принять отмеченное', 'trec', id, true) + vBtn('Не хватает (расхождение)', 'tgap', id) + vBtn('Отказаться', 'tref', id) : '') +
+        (cFrom && t.status === 'SENT' ? vBtn('Передано перевозчику', 'tpick', id) : '') + (cFrom && /^(SENT|IN_TRANSIT)$/.test(t.status) ? vBtn('Отменить перемещение', 'tcancel', id) : '') +
+        (cFrom && anyRet ? vBtn('Принять возврат на «' + t.fromName + '»', 'tret', id, true) : '') + (anyLeft && !anyRet ? vBtn('Закрыть с недостачей', 'tclose', id) : '') + '</div>';
       return '<div class="card mvcard"><div class="mvb">' + h + '</div></div>';
     },
     tsend: function (a, btn) {
@@ -6662,6 +6677,18 @@ VIEWS.sites = {
       if (!vV('rok_' + id)) { vMsg('Поставьте галочку «Проверил: количество и места верны»', 'err'); return; }
       vDo(btn, 'v97TransferReceive', [JSON.stringify({ id: id, lines: lines, confirm: true })], function (x) { return 'Принято: ' + x.statusRu + (x.left.length ? '; не дошло: ' + x.left.map(function (g) { return g.product + ' ' + g.left + ' ' + g.unit; }).join(', ') : ''); }, function () { VIEWS.sites.h.load(); });
     },
+    tdraft: function (a, btn) {
+      var V = VIEWS.sites, from = vV('tf'), src = ((V._d.warehouses || []).filter(function (w) { return w.id === from; })[0] || {}).stock || [];
+      var lines = src.map(function (b) { return { batchId: b.batchId, qty: vV('tq_' + b.batchId) }; }).filter(function (l) { return Number(String(l.qty).replace(',', '.')) > 0; });
+      if (!lines.length) { vMsg('Укажите количество хотя бы для одной партии', 'err'); return; }
+      vDo(btn, 'v97TransferSend', [JSON.stringify({ draft: true, from: from, to: vV('tt'), lines: lines, comment: vV('tc'), confirm: true })], function (x) { return 'Создано: ' + x.id + ' — склад не двигается, отправьте, когда товар готов'; }, function () { VIEWS.sites.h.load(); });
+    },
+    tdisp: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v97TransferSend', [JSON.stringify({ fromDraft: id, confirm: true })], function (x) { return 'Отправлено: ' + x.id + ' — партии в пути'; }, function () { VIEWS.sites.h.load(); }); },
+    tpick: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v102TransferPickup', [JSON.stringify({ id: id, carrier: vV('rc_' + id), confirm: true })], 'Передано перевозчику — «в пути»', function () { VIEWS.sites.h.load(); }); },
+    _rows: function (id) { var t = (VIEWS.sites._d.transfers || []).filter(function (x) { return x.id === id; })[0]; return !t ? [] : t.lines.map(function (l, i) { return l.left > 0 ? { batchId: l.batchId, qty: vV('rq_' + id + '_' + i), locationId: vV('rl_' + id + '_' + i), reason: vV('rr_' + id) } : null; }).filter(function (l) { return l && Number(String(l.qty).replace(',', '.')) > 0; }); },
+    tgap: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v102TransferGap', [JSON.stringify({ id: id, lines: VIEWS.sites.h._rows(id), reason: vV('rr_' + id), confirm: true })], 'Расхождение записано — ничего не списано; найдётся — примите, нет — закройте с недостачей', function () { VIEWS.sites.h.load(); }); },
+    tref: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v102TransferRefuse', [JSON.stringify({ id: id, lines: VIEWS.sites.h._rows(id), reason: vV('rr_' + id), confirm: true })], 'Отказ записан — товар возвращается отправителю', function () { VIEWS.sites.h.load(); }); },
+    tret: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v102TransferReturn', [JSON.stringify({ id: id, confirm: true })], function (x) { return 'Возврат принят: ' + x.returned.join('; '); }, function () { VIEWS.sites.h.load(); }); },
     tcancel: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v97TransferCancel', [JSON.stringify({ id: id, reason: vV('rr_' + id), confirm: true })], 'Перемещение отменено — партии снова на складе отправителя', function () { VIEWS.sites.h.load(); }); },
     tclose: function (id, btn) { if (!vV('rok_' + id)) { vMsg('Поставьте галочку', 'err'); return; } vDo(btn, 'v97TransferClose', [JSON.stringify({ id: id, reason: vV('rr_' + id), confirm: true })], function (x) { return 'Закрыто: недостача списана — ' + x.lost.map(function (g) { return g.product + ' ' + g.qty + ' ' + g.unit; }).join(', '); }, function () { VIEWS.sites.h.load(); }); }
   }

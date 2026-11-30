@@ -26,7 +26,7 @@ function makeSheet(name) {
     getLastRow: () => { for (let i = sh.data.length - 1; i >= 0; i--) if ((sh.data[i] || []).some(x => x !== '' && x !== null && x !== undefined)) return i + 1; return 0; },
     getLastColumn: () => width(), getMaxRows: () => Math.max(1000, sh.data.length), getMaxColumns: () => Math.max(26, width()),
     getDataRange: () => range(1, 1, Math.max(1, sh.getLastRow()), Math.max(1, width())),
-    getRange: (a, b, c, d) => { if (typeof a === 'string') { const m = /^([A-Z]+)(\d+)$/.exec(a); const col = m[1].split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0); return range(+m[2], col, 1, 1); } return range(a, b, c, d); },
+    getRange: (a, b, c, d) => { if (typeof a === 'string') { const cc = /^([A-Z]+):\1$/.exec(a); if (cc) { const cn = cc[1].split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0); return range(1, cn, Math.max(1, sh.getLastRow()), 1); } const m = /^([A-Z]+)(\d+)$/.exec(a); const col = m[1].split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0); return range(+m[2], col, 1, 1); } return range(a, b, c, d); },
     appendRow: r => { const n = sh.getLastRow(); sh.data[n] = r.slice(); sh.data.length = Math.max(sh.data.length, n + 1); return sh; },
     setFrozenRows: n => { sh.frozen = n; }, getFrozenRows: () => sh.frozen, clear: () => { sh.data = []; return sh; }, clearContents: () => { sh.data = []; return sh; },
     deleteRow: r => { sh.data.splice(r - 1, 1); }, deleteRows: (r, n) => { sh.data.splice(r - 1, n); }, insertColumnAfter: () => sh, autoResizeColumns: () => sh, hideSheet: () => sh,
