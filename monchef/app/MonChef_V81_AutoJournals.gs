@@ -31,7 +31,16 @@ function _v81Patch_(jid, col, mark, obj) {
   for (var i = v.length - 1; i >= 1; i--) {
     var p = String(v[i][si] || '').split(' · ');
     if (p.length > 1 && p[p.length - 1].trim() === id) {
-      Object.keys(obj).forEach(function (k) { var ci = j.columns.indexOf(k); if (ci >= 0) sh.getRange(i + 1, ci + 1).setValue(obj[k]); });
+      // V102 (MC-026): пустая клетка дописывается; внесённое значение не перезаписывается — новое уходит запросом на исправление
+      // (исходное значение и автор сохраняются, решение — ответственный за ХАССП)
+      var neu = {};
+      Object.keys(obj).forEach(function (k) { var ci = j.columns.indexOf(k); if (ci < 0) return; var cur = v[i][ci];
+        if (cur === '' || cur === null || cur === undefined) sh.getRange(i + 1, ci + 1).setValue(obj[k]);
+        else if (String(cur) !== String(obj[k])) neu[k] = obj[k]; });
+      if (Object.keys(neu).length) try {
+        _mcCorrectionsSheet_().appendRow([_mcUuid_(), j.id, j.name, '', '', i + 1, JSON.stringify(v[i].slice(0, j.columns.length)), JSON.stringify(neu),
+          'Автозаполнение (' + id + '): значение уже было внесено — новое предложено как исправление', 'system', 'Система', 'Система', new Date(), 'OPEN']);
+      } catch (e) {}
       try { if (typeof _mcMirrorRow_ === 'function') _mcMirrorRow_(jid, i + 1); } catch (e) {}
       return i + 1;
     }
