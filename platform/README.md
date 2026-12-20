@@ -23,6 +23,8 @@ npm install --legacy-peer-deps
 npm run migrate
 npm run build && npm start         # или npm run dev
 npm test                           # тесты на чистой базе ceh_test (TEST_DATABASE_URL)
+
+Тестовый bootstrap перед сбросом схемы проверяет `NODE_ENV`, PostgreSQL URL, локальный хост и суффикс имени БД (`_test` / `_testing`). Для нестандартного локального имени БД измените проверку только осознанно; не используйте рабочую БД для тестов.
 BASE_URL=http://localhost:3000 node tests/e2e/stage1.e2e.mjs   # сквозной сценарий в браузере
 ```
 
