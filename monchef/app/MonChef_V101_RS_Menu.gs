@@ -258,6 +258,18 @@ function _rsPublicTenant_(qr) {
   var code = String(qr || '').trim().toLowerCase();
   if (!/^[a-z0-9]{12}$/.test(code)) throw new Error('NOT_FOUND: неверный QR-код');
   var tenants = typeof _mcTenants_ === 'function' ? _mcTenants_() : [], match = null;
+  var qrCache = CacheService.getScriptCache(), qrCacheKey = 'rs_pub_qr_' + code, cachedTenant = qrCache.get(qrCacheKey);
+  if (cachedTenant) {
+    var cached = tenants.filter(function (x) { return String(x.id) === String(cachedTenant); })[0];
+    if (cached && (! _mcTenantState_ || _mcTenantState_(cached).ok)) {
+      _mcTenantSet_(cached);
+      try {
+        var cachedTable = _rsTableByQr_(code);
+        if (cachedTable) return { tenantId: String(cached.id), table: cachedTable };
+      } catch (e) {}
+      _mcTenantSet_(null); qrCache.remove(qrCacheKey);
+    } else qrCache.remove(qrCacheKey);
+  }
   try {
     for (var i = 0; i < tenants.length; i++) {
       var t = tenants[i];
@@ -267,7 +279,7 @@ function _rsPublicTenant_(qr) {
         var book = _book_();
         if (!book.getSheetByName(MC_RS_SH_.TABLES)) continue;
         var table = _rsTableByQr_(code);
-        if (table) { match = { tenantId: String(t.id), table: table }; break; }
+        if (table) { match = { tenantId: String(t.id), table: table }; qrCache.put(qrCacheKey, String(t.id), 21600); break; }
       } catch (e) {}
     }
   } finally {
