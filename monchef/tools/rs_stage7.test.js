@@ -89,6 +89,17 @@ t('оплата подтверждена по кассе; пока заказ н
   assert.ok(r.issues.some(x => /не проведена в журнал/.test(x.text)));
 });
 let sales;
+t('экономика блокирует проведение выручки, если по оплаченной позиции нет снимка производственного списания', () => {
+  const o = ok(call('rsOrderGet', ADM, { id: o7 })), item = o.items.find(x => x.code === 'D002');
+  const qsh = ss.getSheetByName('ОчередьПроизводства_V1'), qv = qsh.getDataRange().getValues(), h = qv[0], qi = qv.findIndex(r => r[h.indexOf('TicketID')] === item.ticketId);
+  assert.ok(qi > 0); const snap = qv[qi][h.indexOf('Списано по партиям')], cost = qv[qi][h.indexOf('Себестоимость, коп')];
+  qsh.getRange(qi + 1, h.indexOf('Списано по партиям') + 1).setValue('');
+  const before = j36().length;
+  err(call('rsOrderClose', WAI, { idem: key(), orderId: o7, version: o.version }), 'CONFLICT');
+  assert.strictEqual(j36().length, before, 'до восстановления списания выручка не проводится');
+  qsh.getRange(qi + 1, h.indexOf('Списано по партиям') + 1).setValue(snap);
+  qsh.getRange(qi + 1, h.indexOf('Себестоимость, коп') + 1).setValue(cost);
+});
 t('закрытие заказа: доли счетов — строки журнала продаж; сумма = оплате; склад повторно не списан; бронь закрыта', () => {
   const before = left('Ром белый');
   const o = ok(call('rsOrderGet', ADM, { id: o7 }));
