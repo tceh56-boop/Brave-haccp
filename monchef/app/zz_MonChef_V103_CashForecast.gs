@@ -69,7 +69,7 @@ function v103SaveCashEntry(json,token){
   if(kind==='PLANNED'&&iso<_spIso_(today))return _v64Fail_(op,'VALIDATION','Плановое движение должно быть сегодня или позже');
   _v64AssertOpen_(date,'движение денежных средств');
   return _withLock_(function(){var rows=_v103Rows_(MC_V103_ENTRIES_,MC_V103_ENTRY_HEAD_),old=rows.filter(function(x){return String(x.RequestID)===requestId;})[0];
-   if(old){if(String(old.AccountID)!==accountId||String(old['Направление'])!==direction||String(old['Вид'])!==kind||_spMoney_(old['Сумма'])!==amount)return _v64Fail_(op,'VALIDATION','Ключ операции уже использован с другими параметрами');_endOp_(op,'COMPLETED');return _ok_({entryId:old.EntryID,replay:true},op.id);}
+   if(old){if(String(old['Статус'])!=='POSTED'||String(old.AccountID)!==accountId||String(old['Направление'])!==direction||String(old['Вид'])!==kind||_spMoney_(old['Сумма'])!==amount||_v103Date_(old['Дата'])!==iso||String(old['Категория']||'')!==String(d.category||'Прочее')||String(old['Контрагент']||'')!==String(d.counterparty||'')||String(old['Документ']||'')!==String(d.document||''))return _v64Fail_(op,'VALIDATION','Ключ операции уже использован с другими параметрами или запись отменена');_endOp_(op,'COMPLETED');return _ok_({entryId:old.EntryID,replay:true},op.id);}
    var id=_v103Id_('CASH'),o={EntryID:id,RequestID:requestId,AccountID:accountId,Дата:date,Направление:direction,Вид:kind,Категория:String(d.category||'Прочее'),Сумма:amount,Контрагент:String(d.counterparty||''),Документ:String(d.document||''),Комментарий:String(d.comment||''),Статус:'POSTED',Создано:new Date(),КемСоздано:_v64Who_(op),OperationID:op.id};
    var sh=_v103Sheet_(MC_V103_ENTRIES_,MC_V103_ENTRY_HEAD_);sh.appendRow(MC_V103_ENTRY_HEAD_.map(function(k){return o[k]===undefined?'':o[k];}));
    _audit_(op,'CASH_ENTRY_SAVE',MC_V103_ENTRIES_,id,null,{accountId:accountId,direction:direction,kind:kind,amount:amount,date:iso});_endOp_(op,'COMPLETED');return _ok_({entryId:id},op.id);
@@ -82,6 +82,7 @@ function v103CancelCashEntry(json,token){
   if(!id||reason.length<5)return _v64Fail_(op,'VALIDATION','Укажите запись и причину отмены (не менее 5 символов)');
   return _withLock_(function(){var sh=_v103Sheet_(MC_V103_ENTRIES_,MC_V103_ENTRY_HEAD_),x=_v103Rows_(MC_V103_ENTRIES_,MC_V103_ENTRY_HEAD_).filter(function(r){return String(r.EntryID)===id;})[0];
    if(!x)return _v64Fail_(op,'NOT_FOUND','Движение не найдено');if(String(x['Статус'])!=='POSTED')return _v64Fail_(op,'VALIDATION','Запись уже отменена');
+   _v64AssertOpen_(_spDate_(x['Дата']),'отмена движения денежных средств');
    _spWrite_(sh,x._row,{'Статус':'CANCELLED','Комментарий':String(x['Комментарий']||'')+' | Отмена: '+reason,'OperationID':op.id});
    _audit_(op,'CASH_ENTRY_CANCEL',MC_V103_ENTRIES_,id,'POSTED',{status:'CANCELLED',reason:reason});_endOp_(op,'COMPLETED');return _ok_({entryId:id,status:'CANCELLED'},op.id);
   });
