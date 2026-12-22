@@ -6,7 +6,7 @@
 var MC_SP_PAYABLES_ = 'Финансы_ДолгиПоставщикам';
 var MC_SP_PAYMENTS_ = 'Финансы_ОплатыПоставщикам';
 var MC_SP_PAYABLE_HEAD_ = ['PayableID','SupplierID','Поставщик','Накладная','DocumentID','ReceiptOperationID','ДатаПриёмки','СрокОплаты','ОтсрочкаДней','Сумма','Оплачено','Остаток','Статус','Комментарий','Создано','КемСоздано','Обновлено','КемОбновлено','OperationID'];
-var MC_SP_PAYMENT_HEAD_ = ['PaymentID','PayableID','RequestID','Дата','Сумма','Способ','Документ','Комментарий','Создано','КемСоздано','OperationID'];
+var MC_SP_PAYMENT_HEAD_ = ['PaymentID','PayableID','RequestID','AccountID','Дата','Сумма','Способ','Документ','Комментарий','Создано','КемСоздано','OperationID'];
 
 function _spSheet_(name, head) {
   var ss = _book_(), sh = ss.getSheetByName(name);
@@ -110,8 +110,8 @@ function v102SetPayableTerms(json,token) {
 function v102PaySupplier(json,token) {
   var op=null;try{op=_beginOp_(token,'finance_edit','SUPPLIER_PAYMENT','Оплата поставщику',null,null);}catch(e){return _failFrom_(e);}
   try{
-    var d=typeof json==='string'?JSON.parse(json||'{}'):(json||{}), id=String(d.payableId||''), amount=_spMoney_(d.amount), date=_spDate_(d.date)||new Date(), requestId=String(d.requestId||'');
-    if(!id||!(amount>0)||!requestId)return _v64Fail_(op,'VALIDATION','Укажите долг, сумму оплаты и идентификатор операции');
+    var d=typeof json==='string'?JSON.parse(json||'{}'):(json||{}), id=String(d.payableId||''), amount=_spMoney_(d.amount), date=_spDate_(d.date)||new Date(), requestId=String(d.requestId||''), accountId=String(d.accountId||'');
+    if(!id||!(amount>0)||!requestId||!accountId||!_v103Account_(accountId))return _v64Fail_(op,'VALIDATION','Укажите долг, сумму, денежный счёт списания и идентификатор операции');
     _v64AssertOpen_(date,'оплата поставщику');
     return _withLock_(function(){
       var sh=_spSheet_(MC_SP_PAYABLES_,MC_SP_PAYABLE_HEAD_), x=_spRows_(MC_SP_PAYABLES_,MC_SP_PAYABLE_HEAD_).filter(function(p){return String(p.PayableID)===id;})[0];
@@ -121,7 +121,7 @@ function v102PaySupplier(json,token) {
         if(String(x['Статус'])==='CANCELLED'||String(x['Статус'])==='PAID')return _v64Fail_(op,'VALIDATION','Долг уже закрыт или отменён');
         var current=_spRecalc_(id);
         if(amount>current.balance+0.009)return _v64Fail_(op,'VALIDATION','Оплата превышает остаток долга '+current.balance+' ₽');
-        var payment={PaymentID:_spId_('PAY'),PayableID:id,RequestID:requestId,Дата:date,Сумма:amount,Способ:String(d.method||'BANK'),Документ:String(d.document||''),Комментарий:String(d.comment||''),Создано:new Date(),КемСоздано:_v64Who_(op),OperationID:op.id};
+        var payment={PaymentID:_spId_('PAY'),PayableID:id,RequestID:requestId,AccountID:accountId,Дата:date,Сумма:amount,Способ:String(d.method||'BANK'),Документ:String(d.document||''),Комментарий:String(d.comment||''),Создано:new Date(),КемСоздано:_v64Who_(op),OperationID:op.id};
         var psh=_spSheet_(MC_SP_PAYMENTS_,MC_SP_PAYMENT_HEAD_);psh.appendRow(MC_SP_PAYMENT_HEAD_.map(function(k){return payment[k]===undefined?'':payment[k];}));
       } else if(String(old.PayableID)!==id)return _v64Fail_(op,'VALIDATION','Ключ платежа уже использован для другого долга');
       var updated=_spRecalc_(id);
