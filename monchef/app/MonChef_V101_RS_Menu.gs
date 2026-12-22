@@ -164,11 +164,24 @@ function rsMediaUploadFinish(json, token) {
     var all = [];
     for (var i = 0; i < st.parts; i++) { var f = DriveApp.getFileById(st.got[i]); all = all.concat(f.getBlob().getBytes()); }
     if (all.length !== st.size) return { fail: ['VALIDATION', 'Размер файла не совпал — загрузите заново'] };
-    var file = _rsMediaFolder_(st.code).createFile(Utilities.newBlob(all, st.mime, st.name));
+    // Store bounded-size media parts as separate private Drive files. Public reads now fetch
+    // only the requested 2 MiB file instead of re-reading the entire 30 MiB original per request.
+    var chunkIds = [], mediaFolder = _rsMediaFolder_(st.code);
+    try {
+      for (var j = 0; j < st.parts; j++) {
+        var from = j * MC_RS_SERVE_CHUNK_, to = Math.min(all.length, from + MC_RS_SERVE_CHUNK_);
+        var partBytes = all.slice(from, to);
+        var partFile = mediaFolder.createFile(Utilities.newBlob(partBytes, 'application/octet-stream', st.name + '.part-' + j));
+        chunkIds.push(partFile.getId());
+      }
+    } catch (chunkError) {
+      chunkIds.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
+      throw chunkError;
+    }
     for (var j = 0; j < st.parts; j++) { try { DriveApp.getFileById(st.got[j]).setTrashed(true); } catch (e) {} }
     cc.remove(k);
     var exists = _rsRows_(MC_RS_SH_.MEDIA).filter(function (r) { return String(r.DishCode) === st.code && String(r['Статус']) !== 'DELETED'; });
-    var row = _rsStamp_({ MediaID: _rsId_('MED'), DishCode: st.code, 'Тип': st.type, FileID: file.getId(), 'Файл': st.name, MIME: st.mime, 'Размер': st.size, 'SHA-256': _rsHex_(all),
+    var row = _rsStamp_({ MediaID: _rsId_('MED'), DishCode: st.code, 'Тип': st.type, FileID: '', ChunksJSON: JSON.stringify(chunkIds), 'Файл': st.name, MIME: st.mime, 'Размер': st.size, 'SHA-256': _rsHex_(all),
       'Обложка': !!c.d.cover || !exists.length, 'Порядок': exists.length + 1, 'Статус': 'ACTIVE', 'Загрузил': _rsWho_(c.s), 'Загружено': new Date() }, c.s, c.op, true);
     var m = _rsMediaObj_(row); delete m.fileId;
     return { data: { media: m }, plan: [{ sheet: MC_RS_SH_.MEDIA, row: row }, { sheet: MC_RS_SH_.EVENTS, row: _rsEventRow_(c.op, c.s, 'MEDIA', row.MediaID, null, 'MEDIA_UPLOADED', null, { dish: st.code, type: st.type, size: st.size, sha256: row['SHA-256'] }) }],
@@ -288,12 +301,22 @@ function _rsServeMedia_(id, part, publicOnly) {
     var snaps = _rsPublished_(), ok = Object.keys(snaps).some(function (k) { return snaps[k].media.some(function (m) { return m.id === id; }); });
     if (!ok) throw new Error('NOT_FOUND');
   }
-  if (dp) { var ph = (_rsDishPhotos_()[dp[1]] || [])[parseInt(dp[2], 10)]; if (!ph) throw new Error('NOT_FOUND'); fileId = ph.fileId; }
-  else {
+  if (dp) {
+    var ph = (_rsDishPhotos_()[dp[1]] || [])[parseInt(dp[2], 10)]; if (!ph) throw new Error('NOT_FOUND'); fileId = ph.fileId;
+  } else {
     var r = _rsRows_(MC_RS_SH_.MEDIA).filter(function (x) { return String(x.MediaID) === id; })[0];
     if (!r || String(r['Статус']) === 'DELETED' || (publicOnly && String(r['Статус']) !== 'ACTIVE')) throw new Error('NOT_FOUND');
-    fileId = String(r.FileID); mime = String(r.MIME);
+    fileId = String(r.FileID || ''); mime = String(r.MIME || '');
+    var chunkIds = _rsJ_(r.ChunksJSON, []);
+    if (Array.isArray(chunkIds) && chunkIds.length) {
+      if (part < 0 || part >= chunkIds.length) throw new Error('NOT_FOUND');
+      var chunkBlob = DriveApp.getFileById(String(chunkIds[part])).getBlob(), chunkBytes = chunkBlob.getBytes();
+      return { id: id, mime: mime || chunkBlob.getContentType(), size: parseInt(r['Размер'], 10) || chunkIds.length * MC_RS_SERVE_CHUNK_,
+        parts: chunkIds.length, part: part, data: Utilities.base64Encode(chunkBytes) };
+    }
   }
+  // Legacy files and linked dish photos have no chunk manifest; keep the old compatible path.
+  if (!fileId) throw new Error('NOT_FOUND');
   var blob = DriveApp.getFileById(fileId).getBlob(), bytes = blob.getBytes(), parts = Math.max(1, Math.ceil(bytes.length / MC_RS_SERVE_CHUNK_));
   if (part < 0 || part >= parts) throw new Error('NOT_FOUND');
   return { id: id, mime: mime || blob.getContentType(), size: bytes.length, parts: parts, part: part, data: Utilities.base64Encode(bytes.slice(part * MC_RS_SERVE_CHUNK_, (part + 1) * MC_RS_SERVE_CHUNK_)) };
