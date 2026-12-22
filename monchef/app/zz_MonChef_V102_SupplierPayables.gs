@@ -86,7 +86,7 @@ function v102GetSupplierPayables(json,token) {
         dueDate:_spIso_(due),termsDays:x['ОтсрочкаДней']===''?'':Number(x['ОтсрочкаДней']),amount:_spMoney_(x['Сумма']),paid:_spMoney_(x['Оплачено']),balance:bal,status:status,
         documentId:String(x.DocumentID||''),comment:String(x['Комментарий']||''),daysLeft:due?Math.round((due.getTime()-today.getTime())/86400000):null};
     }).sort(function(a,b){if(!a.dueDate)return 1;if(!b.dueDate)return -1;return a.dueDate.localeCompare(b.dueDate);});
-    var payOut=payments.map(function(p){return {paymentId:String(p.PaymentID),payableId:String(p.PayableID),date:_spIso_(_spDate_(p['Дата'])),amount:_spMoney_(p['Сумма']),method:String(p['Способ']||''),document:String(p['Документ']||''),comment:String(p['Комментарий']||'')};});
+    var payOut=payments.map(function(p){return {paymentId:String(p.PaymentID),payableId:String(p.PayableID),accountId:String(p.AccountID||''),date:_spIso_(_spDate_(p['Дата'])),amount:_spMoney_(p['Сумма']),method:String(p['Способ']||''),document:String(p['Документ']||''),comment:String(p['Комментарий']||'')};});
     return _ok_({payables:rows,payments:payOut,summary:{debt:_spMoney_(total),overdue:_spMoney_(overdue),due7:_spMoney_(due7),due14:_spMoney_(due14),termsRequired:_spMoney_(termsRequired)}});
   } catch(e){return _failFrom_(e);}
 }
@@ -112,6 +112,7 @@ function v102PaySupplier(json,token) {
   try{
     var d=typeof json==='string'?JSON.parse(json||'{}'):(json||{}), id=String(d.payableId||''), amount=_spMoney_(d.amount), date=_spDate_(d.date)||new Date(), requestId=String(d.requestId||''), accountId=String(d.accountId||'');
     if(!id||!(amount>0)||!requestId||!accountId||!_v103Account_(accountId))return _v64Fail_(op,'VALIDATION','Укажите долг, сумму, денежный счёт списания и идентификатор операции');
+    if(_spDate_(date)>_spDate_(new Date()))return _v64Fail_(op,'VALIDATION','Фактическую оплату нельзя датировать будущим числом');
     _v64AssertOpen_(date,'оплата поставщику');
     return _withLock_(function(){
       var sh=_spSheet_(MC_SP_PAYABLES_,MC_SP_PAYABLE_HEAD_), x=_spRows_(MC_SP_PAYABLES_,MC_SP_PAYABLE_HEAD_).filter(function(p){return String(p.PayableID)===id;})[0];
@@ -123,7 +124,7 @@ function v102PaySupplier(json,token) {
         if(amount>current.balance+0.009)return _v64Fail_(op,'VALIDATION','Оплата превышает остаток долга '+current.balance+' ₽');
         var payment={PaymentID:_spId_('PAY'),PayableID:id,RequestID:requestId,AccountID:accountId,Дата:date,Сумма:amount,Способ:String(d.method||'BANK'),Документ:String(d.document||''),Комментарий:String(d.comment||''),Создано:new Date(),КемСоздано:_v64Who_(op),OperationID:op.id};
         var psh=_spSheet_(MC_SP_PAYMENTS_,MC_SP_PAYMENT_HEAD_);psh.appendRow(MC_SP_PAYMENT_HEAD_.map(function(k){return payment[k]===undefined?'':payment[k];}));
-      } else if(String(old.PayableID)!==id)return _v64Fail_(op,'VALIDATION','Ключ платежа уже использован для другого долга');
+      } else if(String(old.PayableID)!==id||String(old.AccountID||'')!==accountId||_spMoney_(old['Сумма'])!==amount)return _v64Fail_(op,'VALIDATION','Ключ платежа уже использован с другими параметрами');
       var updated=_spRecalc_(id);
       _audit_(op,'SUPPLIER_PAYMENT',MC_SP_PAYMENTS_,old?old.PaymentID:'PAYMENT',null,{payableId:id,amount:amount,balance:updated.balance});
       _endOp_(op,'COMPLETED');return _ok_({payableId:id,paid:updated.paid,balance:updated.balance,status:updated.status},op.id);
