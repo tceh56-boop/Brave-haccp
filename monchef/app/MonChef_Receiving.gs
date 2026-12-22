@@ -538,7 +538,7 @@ function stockReceiveSave(itemsJson, supplier, docNo, metaJson, token) {
         });
         var r = _incomeWithBatches_(income, supplier, 'накладная ' + docNo, op);
         created = r.batchIds.slice();
-        var supRec = _mdResolveSupplier_(supplier, false), supId = supRec ? supRec.id : '';
+        var supRec = _mdResolveSupplier_(supplier, true, who.фио), supId = supRec ? supRec.id : '';
         var docId = acc && acc.documentId ? acc.documentId : _mcRcvSaveInvoiceDoc_(op, who, docNo, docDate || now, supId, supplier, invCaps);
         var sh = _mcRcvSheet_(), rows = [], out = [], C = MC_RCV_C_;
         r.batchIds.forEach(function (bid, i) {
@@ -601,8 +601,10 @@ function stockReceiveSave(itemsJson, supplier, docNo, metaJson, token) {
         _audit_(op, 'STOCK_RECEIVE', 'Приёмка', r.batchIds.join(','), null, { supplier: supplier, doc: docNo, documentId: docId, positions: rows.length, batches: r.batchIds, acceptedBy: who.фио,
           expirySources: prepared.map(function (p) { return p.src; }), vsd: Object.keys(vsdUse), labels: prepared.reduce(function (a, p) { return a + p.caps.length; }, 0), duplicateReason: acc ? meta.dupReason : '' });
         var vt = _vtRefresh_(supplier, docNo, op);   // этап 10.7: ВСД не погашен / не найден → ответственному за ХАССП «Непогашенная накладная»
+        var payable = typeof _spCreateFromReceipt_ === 'function' ? _spCreateFromReceipt_({ supplier: supplier, invoice: docNo, documentId: docId, operationId: op.id, receiptDate: now,
+          amount: prepared.reduce(function (a, p) { return a + (Number(p.total) || 0); }, 0), createdBy: who.фио }) : null;
         _endOp_(op);
-        return _ok_({ batches: out, priceAlerts: r.priceAlerts, acceptedBy: who.фио, acceptedAt: _mcRcvFmt_(now, true), documentId: docId,
+        return _ok_({ batches: out, priceAlerts: r.priceAlerts, acceptedBy: who.фио, acceptedAt: _mcRcvFmt_(now, true), documentId: docId, payable: payable,
           vsdTask: vt && vt.items.length ? { status: vt.status, open: vt.open, deadline: _vtFmt_(vt.deadline), note: vt.open ? 'ВСД гасит ответственный за ХАССП — ему отправлено уведомление «Непогашенная накладная». До гашения партии в карантине.' : '' } : null }, op.id);
       } catch (err) {
         _mcRcvRollback_(op, created, err);
