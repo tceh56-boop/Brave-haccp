@@ -35,9 +35,9 @@ var ST = { ACTIVE: ['g', 'Действует'], REVIEW: ['a', 'На провер
 function load() { call('mcGetSuppliers', [TOKEN]).then(function (r) { if (!r || r.success === false) { document.getElementById('list').innerHTML = '<div class="empty">' + esc(errText(r)) + '</div>'; return; } L = r.data || []; draw(); }, function () { document.getElementById('list').innerHTML = '<div class="empty">Нет связи</div>'; }); }
 function draw() {
   document.getElementById('list').innerHTML = L.length ? L.map(function (s, i) { var st = ST[s.status] || ['', s.status];
-    return '<div class="card"><div class="row" onclick="edit(' + i + ')"><div><div class="nm">' + esc(s.name) + '</div><div class="meta">' + esc(s.id) + (s.inn ? ' · ИНН ' + esc(s.inn) : ' · ИНН не указан') + (s.categories ? ' · ' + esc(s.categories) : '') + (s.contacts ? ' · ' + esc(s.contacts) : '') + '</div>' + (s.note ? '<div class="meta">' + esc(s.note) + '</div>' : '') + '</div><span class="chip ' + st[0] + '">' + st[1] + '</span></div></div>'; }).join('') : '<div class="empty">Реестр пуст</div>';
+    return '<div class="card"><div class="row" onclick="edit(' + i + ')"><div><div class="nm">' + esc(s.name) + '</div><div class="meta">' + esc(s.id) + (s.inn ? ' · ИНН ' + esc(s.inn) : ' · ИНН не указан') + (s.categories ? ' · ' + esc(s.categories) : '') + (s.contacts ? ' · ' + esc(s.contacts) : '') + (s.paymentTermsDays !== null && s.paymentTermsDays !== undefined ? ' · отсрочка ' + esc(s.paymentTermsDays) + ' дн.' : ' · срок оплаты не задан') + '</div>' + (s.note ? '<div class="meta">' + esc(s.note) + '</div>' : '') + '</div><span class="chip ' + st[0] + '">' + st[1] + '</span></div></div>'; }).join('') : '<div class="empty">Реестр пуст</div>';
 }
-function f(id, l, v) { return '<div><label>' + l + '</label><input id="' + id + '" value="' + esc(v || '') + '"></div>'; }
+function f(id, l, v) { return '<div><label>' + l + '</label><input id="' + id + '" value="' + esc(v === null || v === undefined ? '' : v) + '"></div>'; }
 function edit(i) {
   var s = i >= 0 ? L[i] : {};
   document.getElementById('form').innerHTML = '<div class="card open"><div class="nm">' + (s.id ? esc(s.id) : 'Новый поставщик') + '</div><div class="form" style="display:block"><div class="grid">' +
