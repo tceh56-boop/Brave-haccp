@@ -170,6 +170,13 @@ function rsOrderOpen(json, token) {
     var guests = parseInt(d.guests, 10); if (!(guests >= 1 && guests <= 60)) return { fail: ['VALIDATION', 'Гостей — от 1 до 60'] };
     var open = _rsActiveOrders_(t.siteId)[t.id];
     if (open) return { fail: ['CONFLICT', 'На столе № ' + t.number + ' уже открыт заказ (официант ' + open.waiter + ')'] };
+    var day = _rsToday_(), nowAbs = _rsAbsMin_(day, _rsNowHm_()), dayStart = _rsAbsMin_(day, '00:00'), dayEnd = dayStart + 24 * 60;
+    var todayBookings = _rsBookingsBetween_(t.siteId, dayStart, dayEnd);
+    if (!d.bookingId) {
+      var held = _rsBkConflicts_(todayBookings, [t.id], nowAbs, dayEnd, '');
+      if (held.length) { held.sort(function (a, b) { return a.startAbs - b.startAbs; }); var hb = held[0];
+        return { fail: ['CONFLICT', 'Стол № ' + t.number + ' зарезервирован: ' + hb.start + '–' + hb.end + ' (' + hb.guest + '). Откройте заказ по этой брони или выберите другой стол'] }; }
+    }
     var waiter = { id: String(s.user_id || ''), name: _rsWho_(s) };
     if (d.waiterId && String(d.waiterId) !== waiter.id) {
       if (!_mcRbHasExact_(s, 'order_all')) return { fail: ['FORBIDDEN', 'Назначить другого официанта может администратор'] };
@@ -191,6 +198,9 @@ function rsOrderOpen(json, token) {
       if (['NEW', 'CONFIRMED', 'ARRIVED', 'SEATED'].indexOf(bk.status) < 0) return { fail: ['VALIDATION', 'Бронь ' + MC_RS_BK_RU_[bk.status] + ' — открыть заказ по ней нельзя'] };
       if (bk.tables.indexOf(t.id) < 0) return { fail: ['VALIDATION', 'Бронь на другой стол (№ ' + bk.tables.map(function (x) { return tidx[x] ? tidx[x].number : '?'; }).join(', ') + ')'] };
       if (bk.date !== day) return { fail: ['VALIDATION', 'Бронь на ' + bk.date.split('-').reverse().join('.') + ', а не на сегодня'] };
+      if (bk.endAbs <= nowAbs) return { fail: ['VALIDATION', 'Время этой брони уже закончилось'] };
+      var overlap = _rsBkConflicts_(todayBookings, [t.id], bk.startAbs, bk.endAbs, bk.id);
+      if (overlap.length) return { fail: ['CONFLICT', 'Время брони пересекается с другой бронью этого стола: ' + overlap[0].start + '–' + overlap[0].end] };
       o.BookingID = bk.id; bkInfo = bk;
       var b2 = _rsCopy_(bkr); delete b2._row; b2['Статус'] = 'SEATED'; b2.OrderID = id; _rsStamp_(b2, s, c.op, false);
       plan.push({ sheet: MC_RS_SH_.BOOKINGS, row: b2 });
