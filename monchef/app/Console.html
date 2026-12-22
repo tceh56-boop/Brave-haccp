@@ -5905,7 +5905,7 @@ VIEWS.org = {
 /* ---------- Экономика (V64) ---------- */
 VIEWS.finance = {
   fns: { rebuild: 'v64RebuildLedger', price: 'v64SaveMenuPrice', pack: 'v64SavePackagingNorm', labor: 'v64SaveLaborRate', exp: 'v64SaveExpense', rule: 'v64SaveAllocationRule', approve: 'v64ApproveAllocationRule',
-    check: 'v102EconomyCheck', op: 'v64SaveFinOperation', cancel: 'v64CancelRecord', close: 'v64ClosePeriod', corr: 'v64CreateCorrection', confirm: 'v64ConfirmCorrection', reject: 'v64ConfirmCorrection', snap: 'v64SnapshotTtk' },
+    check: 'v102EconomyCheck', payables: 'v102GetSupplierPayables', payment: 'v102PaySupplier', payableTerms: 'v102SetPayableTerms', op: 'v64SaveFinOperation', cancel: 'v64CancelRecord', close: 'v64ClosePeriod', corr: 'v64CreateCorrection', confirm: 'v64ConfirmCorrection', reject: 'v64ConfirmCorrection', snap: 'v64SnapshotTtk' },
   title: 'Экономика потока', sub: 'Себестоимость по партиям FEFO, выручка из продаж и договоров, валовой вклад. Первичные листы не меняются; закрытый период — только корректировкой.',
   acts: [['Пересобрать журнал', 'rebuild', '', true]],
   open: function (arg) { this._tab = arg || this._tab || 'dash'; this.h.tab(this._tab); },
@@ -5913,7 +5913,7 @@ VIEWS.finance = {
     tab: function (k) {
       var V = VIEWS.finance; V._tab = k;
       var head = m9Tabs([['dash', 'Сводка'], ['dish', 'Карточка блюда'], ['batch', 'Партия'], ['prod', 'Выпуск'], ['flow', 'Продукт'], ['prices', 'Цены меню'], ['pack', 'Упаковка'], ['labor', 'Тарифы труда'],
-        ['exp', 'Расходы и распределение'], ['ops', 'Финансовые операции'], ['close', 'Закрытие периода'], ['check', 'Сверка']], k);
+        ['exp', 'Расходы и распределение'], ['ops', 'Финансовые операции'], ['payables', 'Долги поставщикам'], ['close', 'Закрытие периода'], ['check', 'Сверка']], k);
       var per = vForm([['from', 'Период с', 'date', V._from || ''], ['to', 'по', 'date', V._to || '']]);
       var need = function (cb) { if (V._set && !V._dirty) { cb(V._set); return; } vCall('v64GetFinanceSettings', []).then(function (r) { var d = m9Ok(r); if (d) { V._set = d; V._dirty = false; cb(d); } }); };
       var cancel = function (kind, idk) { return function (x) { return x.Status === 'ACTIVE' || x.Status === 'DRAFT' ? vBtn('Отменить', 'cancel', kind + '|' + x[idk]) : vChip(x.Status); }; };
@@ -5950,6 +5950,34 @@ VIEWS.finance = {
         box(vCard('Экономика выпуска', vForm([['prod', 'Выпуск (production_id)', 'text', V._prod || '']]) + '<div class="mvbar">' + vBtn('Показать', 'prod', '', true) + '</div>') + '<div id="m9out"></div>');
       } else if (k === 'flow') {
         box(vCard('Движение стоимости продукта: от поставщика до продажи', vForm([['product', 'Продукт или ProductID', 'text', V._product || '']]) + per + '<div class="mvbar">' + vBtn('Показать', 'flow', '', true) + '</div>') + '<div id="m9out"></div>');
+      } else if (k === 'payables') {
+        vCall('v102GetSupplierPayables', [JSON.stringify({})]).then(function (r) {
+          var d = m9Ok(r); if (!d) { box(''); return; }
+          var P = d.payables || [], open = P.filter(function(x){return x.balance>0;});
+          var opts = [['','— выберите долг —']].concat(open.map(function(x){return [x.payableId,x.supplier+' · накладная '+(x.invoice||'—')+' · остаток '+vNum(x.balance,2)+' ₽'];}));
+          var summary = d.summary || {};
+          var payForm = vCard('Зафиксировать оплату поставщику', vForm([
+            ['payable','Долг *','select','',opts], ['payamount','Сумма оплаты, ₽ *','number'], ['paydate','Дата оплаты','date',new Date().toISOString().slice(0,10)],
+            ['paymethod','Способ оплаты','select','BANK',[['BANK','Безналичный перевод'],['CASH','Наличные'],['CARD','Карта'],['OTHER','Другое']]],
+            ['paydoc','Платёжное поручение / чек','text'], ['paycomment','Комментарий','text']
+          ]) + '<div class="mvbar">' + vBtn('Записать оплату','paySupplier','',true) + '</div><small style="color:var(--muted)">Частичная оплата уменьшает остаток долга. Повторный запрос с тем же ключом не создаёт вторую оплату.</small>');
+          var termsForm = vCard('Установить срок оплаты по конкретной накладной', vForm([
+            ['termsPayable','Долг *','select','',opts], ['termsDue','Оплатить до *','date']
+          ]) + '<div class="mvbar">' + vBtn('Сохранить срок','setPayableTerms','',true) + '</div><small style="color:var(--muted)">Для постоянных условий поставщика задайте отсрочку в справочнике «Поставщики». Например, 14 календарных дней.</small>');
+          var list = vCard('Задолженность поставщикам', vTable([
+            {k:'supplier',l:'Поставщик'}, {k:'invoice',l:'Накладная'}, {k:'receiptDate',l:'Принято',t:'date'}, {k:'dueDate',l:'Срок оплаты',t:'date'},
+            {k:'amount',l:'Сумма, ₽',t:'num'}, {k:'paid',l:'Оплачено, ₽',t:'num'}, {k:'balance',l:'Остаток, ₽',t:'num'},
+            {l:'Статус',html:true,f:function(x){var st=x.status==='OVERDUE'?['Просрочено','r']:x.status==='TERMS_REQUIRED'?['Нужно указать срок','a']:x.status==='PAID'?['Оплачено','g']:x.status==='PARTIAL'?['Частично','a']:['К оплате',''];return vChip(st[0],st[1]);}}
+          ], P, null, 'Задолженностей пока нет'));
+          var payments = vCard('История оплат', vTable([{k:'date',l:'Дата',t:'date'},{k:'paymentId',l:'Платёж'},{k:'payableId',l:'Долг'},{k:'amount',l:'Сумма, ₽',t:'num'},{k:'method',l:'Способ'},{k:'document',l:'Документ'}], (d.payments||[]).slice(-30).reverse(), null, 'Оплат пока нет'));
+          box(vKpis([
+            ['Текущая задолженность, ₽',vNum(summary.debt,2)],
+            ['Просрочено, ₽',vNum(summary.overdue,2),summary.overdue?'red':'green'],
+            ['К оплате за 7 дней, ₽',vNum(summary.due7,2)],
+            ['К оплате за 14 дней, ₽',vNum(summary.due14,2)],
+            ['Без срока оплаты, ₽',vNum(summary.termsRequired,2),summary.termsRequired?'red':'green']
+          ]) + payForm + termsForm + list + payments);
+        });
       } else need(function (S) {
         if (k === 'prices') box(vCard('Новая цена продажи', vForm([['dish', 'Код ТТК или название *', 'text'], ['price', 'Цена, ₽ *', 'number'], ['source', 'Источник', 'select', 'MENU', [['MENU', 'меню'], ['CONTRACT', 'договор банкета']]], ['event', 'Банкет (для договора)', 'text'], ['dfrom', 'Действует с', 'date']]) +
           '<div class="mvbar">' + vBtn('Сохранить цену', 'price', '', true) + '</div><small style="color:var(--muted)">Цена продажи не рассчитывается от себестоимости: только меню, договор или факт продажи.</small>') +
@@ -6008,6 +6036,17 @@ VIEWS.finance = {
     alloc: function () { vCall('v64AllocateExpenses', [VIEWS.finance._from || '', VIEWS.finance._to || '']).then(function (r) { var d = m9Ok(r), o = document.getElementById('m9out'); if (!d || !o) return;
       o.innerHTML = vCard('Распределение по статьям', vTable([{ k: 'category', l: 'Статья' }, { k: 'amount', l: 'Сумма, ₽', t: 'num' }, { k: 'base', l: 'База' }, { k: 'allocated', l: 'Распределено, ₽', t: 'num' }, { k: 'unallocated', l: 'Не распределено, ₽', t: 'num' }, { k: 'note', l: 'Примечание' }], d.byCategory)) +
         vCard('По блюдам (отдельный слой)', vTable([{ k: 'dish', l: 'Блюдо' }, { k: 'revenue', l: 'Выручка, ₽', t: 'num' }, { k: 'productCost', l: 'Продуктовая себестоимость, ₽', t: 'num' }, { k: 'allocated', l: 'Распределено, ₽', t: 'num' }, { k: 'fullCost', l: 'Полная, ₽', t: 'num' }, { k: 'gross', l: 'Вклад, ₽', t: 'num' }, { k: 'afterAllocation', l: 'После распределения, ₽', t: 'num' }], d.byDish)); }); },
+    paySupplier: function (a, btn) {
+      var req = 'UI-' + Date.now() + '-' + Math.random().toString(36).slice(2,10);
+      vDo(btn, 'v102PaySupplier', [JSON.stringify({payableId:vV('payable'),amount:vV('payamount'),date:vV('paydate'),method:vV('paymethod'),document:vV('paydoc'),comment:vV('paycomment'),requestId:req})],
+        function(d){return 'Оплата записана. Остаток долга: '+vNum(d.balance,2)+' ₽';},
+        function(){VIEWS.finance._dirty=true;VIEWS.finance.h.tab('payables');});
+    },
+    setPayableTerms: function (a, btn) {
+      vDo(btn, 'v102SetPayableTerms', [JSON.stringify({payableId:vV('termsPayable'),dueDate:vV('termsDue')})],
+        function(d){return 'Срок оплаты установлен: '+d.dueDate+' ('+d.termsDays+' дней от приёмки)';},
+        function(){VIEWS.finance._dirty=true;VIEWS.finance.h.tab('payables');});
+    },
     op: function (a, btn) { vDo(btn, 'v64SaveFinOperation', [JSON.stringify({ type: vV('type'), amount: vV('amount'), allocationMode: vV('mode'), documentRef: vV('doc'), batchId: vV('batch'), eventId: vV('event'), dishName: vV('dishn'), date: vV('date'), vatIncluded: vV('vat') })], function (d) { return 'Сохранено. ' + (d.note || ''); }, function () { VIEWS.finance._dirty = true; VIEWS.finance.h.tab('ops'); }); },
     cancel: function (arg, btn) { var p = String(arg).split('|'), why = prompt('Причина отмены записи'); if (!why) return; vDo(btn, 'v64CancelRecord', [JSON.stringify({ kind: p[0], id: p[1], reason: why })], 'Запись отменена', function () { VIEWS.finance._dirty = true; VIEWS.finance.h.tab(VIEWS.finance._tab); }); },
     close: function (a, btn) { if (!confirm('Закрыть период? Себестоимость за период будет зафиксирована снимком.')) return;
