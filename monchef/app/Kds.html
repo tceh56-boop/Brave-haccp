@@ -41,7 +41,7 @@ label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}input,selec
 </div>
 <div class="ov" id="ov" onclick="if(event.target===this)closeOv()"><div class="sheet" id="sheet"></div></div>
 <script>
-var S = { tab: '', dept: 'KITCHEN', shop: '', d: null, gen: '', pend: {}, seen: {}, stop: null, sel: '' };
+var S = { tab: '', dept: 'KITCHEN', shop: '', d: null, gen: '', pend: {}, pendSig: {}, seen: {}, stop: null, sel: '' };
 function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function uuid() { return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
@@ -50,7 +50,7 @@ function call(fn, data, done, fail) {
   google.script.run.withSuccessHandler(function (r) { var x; try { x = typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { x = null; } if (x && x.success) done(x.data); else (fail || note)(x && x.error ? x.error.message || x.error : 'Ошибка'); })
     .withFailureHandler(function () { (fail || note)('Нет связи с сервером — повторите, дубля не будет'); })[fn](JSON.stringify(data || {}));
 }
-function act(slot, fn, data, done, fail) { var k = S.pend[slot] || (S.pend[slot] = uuid()); data.idem = k; call(fn, data, function (r) { delete S.pend[slot]; done(r); }, function (m) { if (!/Нет связи/.test(m)) delete S.pend[slot]; (fail || note)(m); }); }
+function act(slot, fn, data, done, fail) { data = data || {}; var sig = fn + '|' + JSON.stringify(data); if (S.pend[slot] && S.pendSig[slot] !== sig) S.pend[slot] = uuid(); var k = S.pend[slot] || (S.pend[slot] = uuid()); S.pendSig[slot] = sig; data.idem = k; call(fn, data, function (r) { delete S.pend[slot]; delete S.pendSig[slot]; done(r); }, function (m) { if (!/Нет связи/.test(m)) { delete S.pend[slot]; delete S.pendSig[slot]; } (fail || note)(m); }); }
 var A = window.__MC_ACCESS || null;
 function can(p) { return !A || A.dev || !!(A.perms && A.perms[p]); }
 function tabs() {
