@@ -5905,7 +5905,7 @@ VIEWS.org = {
 /* ---------- Экономика (V64) ---------- */
 VIEWS.finance = {
   fns: { rebuild: 'v64RebuildLedger', price: 'v64SaveMenuPrice', pack: 'v64SavePackagingNorm', labor: 'v64SaveLaborRate', exp: 'v64SaveExpense', rule: 'v64SaveAllocationRule', approve: 'v64ApproveAllocationRule',
-    check: 'v102EconomyCheck', payables: 'v102GetSupplierPayables', paySupplier: 'v102PaySupplier', setPayableTerms: 'v102SetPayableTerms', cashflow: 'v103GetCashForecast', saveCashAccount: 'v103SaveCashAccount', saveCashEntry: 'v103SaveCashEntry', op: 'v64SaveFinOperation', cancel: 'v64CancelRecord', close: 'v64ClosePeriod', corr: 'v64CreateCorrection', confirm: 'v64ConfirmCorrection', reject: 'v64ConfirmCorrection', snap: 'v64SnapshotTtk' },
+    check: 'v102EconomyCheck', payables: 'v102GetSupplierPayables', paySupplier: 'v102PaySupplier', setPayableTerms: 'v102SetPayableTerms', cashflow: 'v103GetCashForecast', saveCashAccount: 'v103SaveCashAccount', saveCashEntry: 'v103SaveCashEntry', cancelCashEntry: 'v103CancelCashEntry', op: 'v64SaveFinOperation', cancel: 'v64CancelRecord', close: 'v64ClosePeriod', corr: 'v64CreateCorrection', confirm: 'v64ConfirmCorrection', reject: 'v64ConfirmCorrection', snap: 'v64SnapshotTtk' },
   title: 'Экономика потока', sub: 'Себестоимость по партиям FEFO, выручка из продаж и договоров, валовой вклад. Первичные листы не меняются; закрытый период — только корректировкой.',
   acts: [['Пересобрать журнал', 'rebuild', '', true]],
   open: function (arg) { this._tab = arg || this._tab || 'dash'; this.h.tab(this._tab); },
@@ -5961,7 +5961,7 @@ VIEWS.finance = {
             ['payable','Долг *','select','',opts], ['payaccount','Списать со счёта *','select','',accountOpts], ['payamount','Сумма оплаты, ₽ *','number'], ['paydate','Дата оплаты','date',new Date().toISOString().slice(0,10)],
             ['paymethod','Способ оплаты','select','BANK',[['BANK','Безналичный перевод'],['CASH','Наличные'],['CARD','Карта'],['OTHER','Другое']]],
             ['paydoc','Платёжное поручение / чек','text'], ['paycomment','Комментарий','text']
-          ]) + '<div class="mvbar">' + vBtn('Записать оплату','paySupplier','',true) + '</div><small style="color:var(--muted)">Частичная оплата уменьшает остаток долга. Повторный запрос с тем же ключом не создаёт вторую оплату.</small>');
+          ]) + '<div class="mvbar">' + vBtn('Записать оплату','paySupplier','',true) + '</div><small style="color:var(--muted)">Частичная оплата уменьшает остаток долга. Повторный запрос с тем же ключом не создаёт вторую оплату. Если список счетов пуст, сначала заведите кассу или банк во вкладке «Касса и банки».</small>');
           var termsForm = vCard('Установить срок оплаты по конкретной накладной', vForm([
             ['termsPayable','Долг *','select','',opts], ['termsDue','Оплатить до *','date']
           ]) + '<div class="mvbar">' + vBtn('Сохранить срок','setPayableTerms','',true) + '</div><small style="color:var(--muted)">Для постоянных условий поставщика задайте отсрочку в справочнике «Поставщики». Например, 14 календарных дней.</small>');
@@ -5987,6 +5987,7 @@ VIEWS.finance = {
           vCard('Добавить кассу или банковский счёт',vForm([['accname','Название *','text'],['acctype','Тип','select','CASH',[['CASH','Касса'],['BANK','Банк'],['ACQUIRING','Эквайринг'],['OTHER','Другое']]],['accopening','Остаток на дату *','number'],['accdate','Дата остатка *','date',d.today]])+'<div class="mvbar">'+vBtn('Создать счёт','saveAccount','',true)+'</div><small style="color:var(--muted)">Внесите фактический остаток из кассы / банковской выписки. Z-отчёт не заменяет остаток счёта.</small>')+
           vCard('Добавить движение или план',vForm([['cashaccount','Счёт *','select','',opts],['cashkind','Вид записи','select','ACTUAL',[['ACTUAL','Факт'],['PLANNED','План']]],['cashdirection','Направление','select','OUT',[['IN','Поступление'],['OUT','Выплата']]],['cashdate','Дата *','date',d.today],['cashamount','Сумма, ₽ *','number'],['cashcategory','Статья','text','Прочее'],['cashcounterparty','Контрагент','text'],['cashdoc','Документ','text'],['cashcomment','Комментарий','text']])+'<div class="mvbar">'+vBtn('Сохранить движение','saveEntry','',true)+'</div>')+
           vCard('Прогноз денег · 30 дней',vTable([{k:'date',l:'Дата',t:'date'},{k:'opening',l:'Остаток на начало, ₽',t:'num'},{k:'inflow',l:'Поступления, ₽',t:'num'},{k:'outflow',l:'Выплаты, ₽',t:'num'},{k:'closing',l:'Остаток на конец, ₽',t:'num'}],d.daily,null,'Нет данных'))+
+          vCard('Плановые и фактические движения',vTable([{k:'date',l:'Дата',t:'date'},{k:'kind',l:'Вид'},{k:'direction',l:'Направление'},{k:'category',l:'Статья'},{k:'amount',l:'Сумма, ₽',t:'num'},{k:'counterparty',l:'Контрагент'},{l:'',f:function(x){return vBtn('Отменить','cancelCashEntry',x.entryId);}}],(d.entries||[]).slice().reverse(),null,'Движений пока нет'))+
           vCard('Ограничения прогноза','<div class="sub">'+esc(d.note)+'</div>'+(d.issues||[]).map(function(x){return '<div class="warn">'+esc(x)+'</div>';}).join('')));});
       } else need(function (S) {
         if (k === 'prices') box(vCard('Новая цена продажи', vForm([['dish', 'Код ТТК или название *', 'text'], ['price', 'Цена, ₽ *', 'number'], ['source', 'Источник', 'select', 'MENU', [['MENU', 'меню'], ['CONTRACT', 'договор банкета']]], ['event', 'Банкет (для договора)', 'text'], ['dfrom', 'Действует с', 'date']]) +
@@ -6054,6 +6055,7 @@ VIEWS.finance = {
     },
     saveAccount:function(a,btn){vDo(btn,'v103SaveCashAccount',[JSON.stringify({name:vV('accname'),type:vV('acctype'),opening:vV('accopening'),openingDate:vV('accdate')})],'Счёт создан',function(){VIEWS.finance._dirty=true;VIEWS.finance.h.tab('cashflow');});},
     saveEntry:function(a,btn){var req='CASH-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);vDo(btn,'v103SaveCashEntry',[JSON.stringify({accountId:vV('cashaccount'),kind:vV('cashkind'),direction:vV('cashdirection'),date:vV('cashdate'),amount:vV('cashamount'),category:vV('cashcategory'),counterparty:vV('cashcounterparty'),document:vV('cashdoc'),comment:vV('cashcomment'),requestId:req})],'Движение записано',function(){VIEWS.finance._dirty=true;VIEWS.finance.h.tab('cashflow');});},
+    cancelCashEntry:function(id,btn){var why=prompt('Причина отмены планового / фактического движения');if(!why)return;vDo(btn,'v103CancelCashEntry',[JSON.stringify({entryId:id,reason:why})],'Движение отменено',function(){VIEWS.finance._dirty=true;VIEWS.finance.h.tab('cashflow');});},
     setPayableTerms: function (a, btn) {
       vDo(btn, 'v102SetPayableTerms', [JSON.stringify({payableId:vV('termsPayable'),dueDate:vV('termsDue')})],
         function(d){return 'Срок оплаты установлен: '+d.dueDate+' ('+d.termsDays+' дней от приёмки)';},
