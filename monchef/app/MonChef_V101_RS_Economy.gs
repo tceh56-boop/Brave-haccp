@@ -89,7 +89,7 @@ function _rsPostSales_(c, full) {
       // себестоимость: партии, списанные производством позиции (этап 6) — в доле продажи
       var cons = consumeByItem[l.itemId], scale = share;
       if (cons && cons.status !== 'NO_TTK' && ((cons.lines && cons.lines.length) || (cons.short && cons.short.length))) {
-        var lines2 = cons.lines.map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.qty = Math.round(x.qty * scale * 1000) / 1000; o.cost = Math.round(x.cost * scale * 100) / 100; return o; });
+        var lines2 = (cons.lines || []).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.qty = Math.round(x.qty * scale * 1000) / 1000; o.cost = Math.round(x.cost * scale * 100) / 100; return o; });
         var short2 = (cons.short || []).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.qty = Math.round(x.qty * scale * 1000) / 1000; o.est = Math.round((x.est || 0) * scale * 100) / 100; return o; });
         var cost = Math.round(lines2.reduce(function (a, x) { return a + x.cost; }, 0) * 100) / 100, est = Math.round(short2.reduce(function (a, x) { return a + (x.est || 0); }, 0) * 100) / 100;
         _v71Commit_(sid, { item: { kind: 'DISH', name: it.name, code: it.code, unit: 'порц.' }, qty: qty, lines: lines2, short: short2, unreleased: [], cost: cost, est: est, status: short2.length ? 'PARTIAL' : 'FULL' },
