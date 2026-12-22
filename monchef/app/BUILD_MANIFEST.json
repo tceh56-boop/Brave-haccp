@@ -166,8 +166,8 @@
     },
     {
       "file": "Hall.html",
-      "bytes": 84753,
-      "sha256": "ea459fa1672b02be7b8ba0a7e38611ca5b44a07736b460b4c82cb30bf663c490"
+      "bytes": 85183,
+      "sha256": "8bc663e99da2a78ac47de36ca37955807e14909a90591b5284ac7bfb0c76546b"
     },
     {
       "file": "Income.html",
@@ -456,8 +456,8 @@
     },
     {
       "file": "MonChef_V101_RS_Bar.gs",
-      "bytes": 15249,
-      "sha256": "c1afa44ce15ada992a102dbf726cfbbfa2684fe353d08e9269ff3652645a795d"
+      "bytes": 16027,
+      "sha256": "daf44d8df2424e2d83bd0addad887a7de208e8534fc103697860ce26af0b8c98"
     },
     {
       "file": "MonChef_V101_RS_Bills.gs",
@@ -476,8 +476,8 @@
     },
     {
       "file": "MonChef_V101_RS_Economy.gs",
-      "bytes": 24761,
-      "sha256": "5b0b536e8eb7d7235f0bd4f4988997f6aa99e972814dced923f43346f8eacb40"
+      "bytes": 25904,
+      "sha256": "44b5571ab531940ae4863cda33b09c777b93ea6fdfd790ddab5ab075a96d1085"
     },
     {
       "file": "MonChef_V101_RS_Hall.gs",
@@ -501,8 +501,8 @@
     },
     {
       "file": "MonChef_V101_RS_Orders.gs",
-      "bytes": 58760,
-      "sha256": "d1ad7ac04bca61820d7b2b87a839f7ce871b73816177a03fb470f03c184db885"
+      "bytes": 59803,
+      "sha256": "0ddc2bb8f25c30586717d7ee6302977324f5468a4f899f63c22a2d9c6490f44c"
     },
     {
       "file": "MonChef_V101_RS_Roles.gs",
