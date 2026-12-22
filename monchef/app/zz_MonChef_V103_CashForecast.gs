@@ -44,7 +44,7 @@ function v103GetCashForecast(json,token){
    daily.push({date:day,opening:_spMoney_(running-inflow+outflow),inflow:_spMoney_(inflow),outflow:_spMoney_(outflow),closing:running,items:items});
   }
   var plannedIn=0,plannedOut=0;entries.forEach(function(e){if(String(e['Вид'])!=='PLANNED')return;var ds=_v103Date_(e['Дата']);if(ds<todayIso||ds>_spIso_(_spAddDays_(today,horizon)))return;if(String(e['Направление'])==='IN')plannedIn+=_spMoney_(e['Сумма']);else plannedOut+=_spMoney_(e['Сумма']);});
-  return _ok_({today:todayIso,days:horizon,accounts:accounts.map(function(a){return Object.assign({},a,{balance:balanceBy[a.id]||0});}),daily:daily,summary:{cashNow:_spMoney_(cashNow),debt:_spMoney_(debtTotal),overdue:_spMoney_(overdue),termsRequired:_spMoney_(termsRequired),plannedIn:_spMoney_(plannedIn),plannedOut:_spMoney_(plannedOut),minProjected:_spMoney_(minBalance),firstGap:firstGap,unallocatedPaid:_spMoney_(unallocatedPaid)},issues:issues.concat(unallocatedPaid?['Есть оплаты поставщикам без привязки к денежному счёту: '+_spMoney_(unallocatedPaid)+' ₽ — назначьте счёт для корректного остатка по кассе/банкам']:[]),note:'Z-отчёты и выручка не добавляются в денежный остаток автоматически: это оборот, а не подтверждённое поступление на конкретный счёт. Оплаты поставщикам V102 вычитаются из остатка по указанному счёту и не дублируются в прогнозе.'});
+  return _ok_({today:todayIso,days:horizon,accounts:accounts.map(function(a){return Object.assign({},a,{balance:balanceBy[a.id]||0});}),entries:entries.map(function(e){return {entryId:String(e.EntryID),accountId:String(e.AccountID),date:_v103Date_(e['Дата']),direction:String(e['Направление']),kind:String(e['Вид']),category:String(e['Категория']||''),amount:_spMoney_(e['Сумма']),counterparty:String(e['Контрагент']||''),document:String(e['Документ']||''),comment:String(e['Комментарий']||'')};}),daily:daily,summary:{cashNow:_spMoney_(cashNow),debt:_spMoney_(debtTotal),overdue:_spMoney_(overdue),termsRequired:_spMoney_(termsRequired),plannedIn:_spMoney_(plannedIn),plannedOut:_spMoney_(plannedOut),minProjected:_spMoney_(minBalance),firstGap:firstGap,unallocatedPaid:_spMoney_(unallocatedPaid)},issues:issues.concat(unallocatedPaid?['Есть оплаты поставщикам без привязки к денежному счёту: '+_spMoney_(unallocatedPaid)+' ₽ — назначьте счёт для корректного остатка по кассе/банкам']:[]),note:'Z-отчёты и выручка не добавляются в денежный остаток автоматически: это оборот, а не подтверждённое поступление на конкретный счёт. Оплаты поставщикам V102 вычитаются из остатка по указанному счёту и не дублируются в прогнозе.'});
  }catch(e){return _failFrom_(e);}
 }
 function v103SaveCashAccount(json,token){
@@ -76,7 +76,19 @@ function v103SaveCashEntry(json,token){
   });
  }catch(e){_endOp_(op,'FAILED');return _failFrom_(e,op&&op.id);}
 }
+function v103CancelCashEntry(json,token){
+ var op=null;try{op=_beginOp_(token,'finance_edit','CASH_ENTRY_CANCEL','Отмена движения денег',null,null);}catch(e){return _failFrom_(e);}
+ try{var d=typeof json==='string'?JSON.parse(json||'{}'):(json||{}),id=String(d.entryId||''),reason=String(d.reason||'').trim();
+  if(!id||reason.length<5)return _v64Fail_(op,'VALIDATION','Укажите запись и причину отмены (не менее 5 символов)');
+  return _withLock_(function(){var sh=_v103Sheet_(MC_V103_ENTRIES_,MC_V103_ENTRY_HEAD_),x=_v103Rows_(MC_V103_ENTRIES_,MC_V103_ENTRY_HEAD_).filter(function(r){return String(r.EntryID)===id;})[0];
+   if(!x)return _v64Fail_(op,'NOT_FOUND','Движение не найдено');if(String(x['Статус'])!=='POSTED')return _v64Fail_(op,'VALIDATION','Запись уже отменена');
+   _spWrite_(sh,x._row,{'Статус':'CANCELLED','Комментарий':String(x['Комментарий']||'')+' | Отмена: '+reason,'OperationID':op.id});
+   _audit_(op,'CASH_ENTRY_CANCEL',MC_V103_ENTRIES_,id,'POSTED',{status:'CANCELLED',reason:reason});_endOp_(op,'COMPLETED');return _ok_({entryId:id,status:'CANCELLED'},op.id);
+  });
+ }catch(e){_endOp_(op,'FAILED');return _failFrom_(e,op&&op.id);}
+}
 var MC_GATE_EXT_=(typeof MC_GATE_EXT_!=='undefined'&&MC_GATE_EXT_)||{};
 MC_GATE_EXT_.v103GetCashForecast={need:'finance_view'};
 MC_GATE_EXT_.v103SaveCashAccount={need:'finance_edit',mut:true};
 MC_GATE_EXT_.v103SaveCashEntry={need:'finance_edit',mut:true};
+MC_GATE_EXT_.v103CancelCashEntry={need:'finance_edit',mut:true};
