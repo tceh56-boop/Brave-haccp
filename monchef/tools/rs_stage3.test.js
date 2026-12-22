@@ -200,12 +200,12 @@ t('отмена отправленной позиции до приготовл�
 t('открытие по брони: предзаказ переносится один раз, бронь — «стол занят»', () => {
   const bk = ok(call('rsBookingCreate', ADM, { idem: key(), tables: [T['14'].id], guest: 'Смирнов', date: '2026-11-25', start: '19:00', duration: 120, guests: 2, status: 'CONFIRMED',
     preorder: { items: [{ code: 'D001', qty: 1, amount: 350, course: 3 }, { code: 'B001', qty: 2, course: 1 }] } })).booking;
-  // стол 14 занят заказом — сначала закрываем его (оплачен целиком)
+  // стол 14 занят тестовым заказом без завершённого производства — отменяем позиции без расхода и закрываем заказ как ошибочно открытый
   const busy = ok(call('rsOrderList', ADM, { all: true })).find(x => x.tableId === T['14'].id);
   const ob = get(ADM, busy.id);
-  ok(call('rsBillPay', ADM, { idem: key(), billId: ob.bills[0].id, version: ob.bills[0].version, method: 'CASH' }));
-  err(call('rsOrderClose', ADM, { idem: key(), orderId: busy.id, version: ob.version }), 'VALIDATION');   // блюда ещё на кухне
-  ok(call('rsOrderClose', ADM, { idem: key(), orderId: busy.id, version: ob.version, force: true }));
+  ob.items.filter(x => x.status !== 'CANCELLED').forEach(x => ok(call('rsItemCancel', ADM, { idem: key(), itemId: x.id, version: x.version, reason: 'освобождение тестового стола до приготовления' })));
+  const ob2 = get(ADM, busy.id);
+  ok(call('rsOrderCancel', ADM, { idem: key(), orderId: busy.id, version: ob2.version, reason: 'ошибочно открыт тестовый заказ' }));
   err(call('rsOrderOpen', WAI, { idem: key(), tableId: T['14'].id, guests: 2 }), 'CONFLICT'); // без брони нельзя занять стол, который уже удерживает бронь
   const r = ok(call('rsOrderOpen', WAI, { idem: key(), tableId: T['14'].id, guests: 2, bookingId: bk.id }));
   assert.strictEqual(r.fromPreorder, 2);
@@ -223,10 +223,10 @@ t('закрытие: неоплаченный счёт не даёт закры�
   const a = ss.getSheetByName('Audit_Log').getDataRange().getValues().map(r => r[7]);
   ['RS_ORDER_OPENED', 'RS_ORDER_SENT', 'RS_BILL_PAID'].forEach(x => assert.ok(a.includes(x), x));
 });
-t('склад не тронут; в журнал продаж попадают только оплаченные счета закрытого заказа (этап 7)', () => {
+t('без завершённого производства и оплаты выручка не проводится; склад не списывается', () => {
   ['Склад_Операции', 'Продажи_Списание_V71'].forEach(n => { const sh = ss.getSheetByName(n); assert.ok(!sh || sh.getLastRow() <= 1, n); });
-  const j = ss.getSheetByName('Ж_Продажи'), v = j ? j.getDataRange().getValues() : [[]], src = v[0].indexOf('Источник записи');
-  assert.ok(v.length > 1, 'закрытый оплаченный заказ проведён'); assert.ok(v.slice(1).every(r => /RS-ALLOC/.test(r[src])), 'только строки зала');
+  const j = ss.getSheetByName('Ж_Продажи'), v = j ? j.getDataRange().getValues() : [[]];
+  assert.strictEqual(v.length, 1, 'непроизводственные и неоплаченные заказы не попадают в журнал продаж');
 });
 
 console.log(`\nИтого: ${pass} пройдено, ${fail} не пройдено`);
