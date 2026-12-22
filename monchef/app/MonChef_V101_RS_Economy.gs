@@ -49,9 +49,13 @@ function _rsPostSales_(c, full) {
     var row = _rsRows_(MC_RS_SH_.BILLS).filter(function (x) { return String(x.BillID) === b.id; })[0];
     var at = row && _rsIsDate_(row['Подтверждено']) ? row['Подтверждено'] : new Date(), tz = _mcTz_();
     var date = Utilities.formatDate(at, tz, 'dd.MM.yyyy'), time = Utilities.formatDate(at, tz, 'HH:mm');
-    try { if (typeof _v64AssertOpen_ === 'function') _v64AssertOpen_(new Date(at.getFullYear(), at.getMonth(), at.getDate()), 'продажа'); } catch (e) { throw new Error('VALIDATION: ' + String(e.message || e).replace(/^[A-Z_]+:\s*/, '')); }
-    _mcAssertJournalPeriodOpen_('J36', date);
     var adj = _rsDistribute_(b.lines, b.totalKop), ids = [];
+    var pendingRevenue = b.lines.some(function (l) { return !posted.some(function (s) { return s.indexOf(mark(l.allocId)) >= 0; }); });
+    // If revenue is already posted, allow COGS reconciliation even when the accounting period is now closed.
+    if (pendingRevenue) {
+      try { if (typeof _v64AssertOpen_ === 'function') _v64AssertOpen_(new Date(at.getFullYear(), at.getMonth(), at.getDate()), 'продажа'); } catch (e) { throw new Error('VALIDATION: ' + String(e.message || e).replace(/^[A-Z_]+:\s*/, '')); }
+      _mcAssertJournalPeriodOpen_('J36', date);
+    }
     b.lines.forEach(function (l) {
       var existingSrc = posted.filter(function (s) { return s.indexOf(mark(l.allocId)) >= 0; })[0] || '';
       var revenuePosted = !!existingSrc;
@@ -190,3 +194,21 @@ function rsShiftReport(json, token) {
 var MC_GATE_EXT_ = (typeof MC_GATE_EXT_ !== 'undefined' && MC_GATE_EXT_) || {};
 MC_GATE_EXT_.rsBillRefund = { need: 'finance_edit|order_all', mut: true };
 MC_GATE_EXT_.rsShiftReport = { need: 'finance_view|order_all|payment_confirm|cash_view' };
+
+/**
+ * Повторная сверка проведения закрытого заказа: восстанавливает недостающие записи себестоимости V71
+ * по уже проведённым в J36 долям, не создавая повторную выручку. Использовать после проверки заказа и кассы.
+ * {idem, orderId}
+ */
+function rsSalesRecover(json, token) {
+  return _rsMutate_(token, 'finance_edit|order_all', 'RS_SALES_RECOVER', json, function (c) {
+    var id = _rsS_(c.d.orderId), row = id ? _rsOrderRow_(id) : null;
+    if (!row) return { fail: ['NOT_FOUND', 'Заказ не найден'] };
+    if (String(row['Статус']) !== 'CLOSED') return { fail: ['VALIDATION', 'Восстановление проведения доступно только для закрытого заказа'] };
+    var full = _rsOrderFull_(id, c.s), result = _rsPostSales_(c, full);
+    return { data: { orderId: id, sales: result.sales, bills: result.bills, note: 'Повторное проведение проверено; выручка с уже существующей меткой не дублируется.' },
+      audit: { action: 'RS_SALES_RECOVERED', entity: MC_RS_SH_.ORDERS, id: id, after: { sales: result.sales.length, bills: Object.keys(result.bills).length } } };
+  });
+}
+var MC_GATE_EXT_ = (typeof MC_GATE_EXT_ !== 'undefined' && MC_GATE_EXT_) || {};
+MC_GATE_EXT_.rsSalesRecover = { need: 'finance_edit|order_all', mut: true };
