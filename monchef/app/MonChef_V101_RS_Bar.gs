@@ -48,7 +48,16 @@ function _rsConsume_(tk, item, dry) {
       var saved = _rsRows_(MC_RS_SH_.CONSUME).filter(function (x) { return String(x.TicketID) === String(tk.TicketID); })[0];
       if (saved) { var recovered = _rsJ_(saved.ResultJSON, null); if (recovered) { recovered.recovered = true; return recovered; } }
     } catch (e) {}
-    return { status: 'ALREADY', lines: [], short: [], unreleased: [], costKop: 0 };
+    // A prior stock operation without its durable result must never be treated as a successful
+    // zero-cost consumption. Recover from the ticket snapshot if the KDS row was partly written;
+    // otherwise stop the state transition and require reconciliation.
+    var ticketSnapshot = _rsJ_(tk['Списано по партиям'], null);
+    if (ticketSnapshot && ticketSnapshot.status) {
+      ticketSnapshot.costKop = parseInt(tk['Себестоимость, коп'], 10) || ticketSnapshot.costKop || 0;
+      ticketSnapshot.recovered = true;
+      return ticketSnapshot;
+    }
+    throw new Error('CONFLICT: склад уже списан по заданию ' + tk.TicketID + ', но снимок партий и себестоимости отсутствует. Статус не изменён — требуется сверка склада.');
   }
   var idx = _buildDishIndexes_(), dish = idx.dishByCode[String(tk.DishCode)];
   if (!dish || !dish.ing || !dish.ing.length) return { status: 'NO_TTK', lines: [], short: [], unreleased: [], costKop: 0, note: 'в ТТК нет состава — списать нечего' };
