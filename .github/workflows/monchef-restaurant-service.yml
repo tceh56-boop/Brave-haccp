@@ -30,6 +30,7 @@ jobs:
           node monchef/tools/rs_stage6.test.js
           node monchef/tools/rs_stage7.test.js
           node monchef/tools/rs_stage9.test.js
+          node monchef/tools/v103_cashflow.test.js
   browser:
     runs-on: ubuntu-24.04
     needs: gas-emulator
