@@ -53,20 +53,25 @@ function _rsPostSales_(c, full) {
     _mcAssertJournalPeriodOpen_('J36', date);
     var adj = _rsDistribute_(b.lines, b.totalKop), ids = [];
     b.lines.forEach(function (l) {
-      if (posted.some(function (s) { return s.indexOf(mark(l.allocId)) >= 0; })) { ids.push('уже'); return; }
+      var existingSrc = posted.filter(function (s) { return s.indexOf(mark(l.allocId)) >= 0; })[0] || '';
+      var revenuePosted = !!existingSrc;
       var it = items[l.itemId]; if (!it) return;
       var share = l.num / l.den, qty = Math.round(it.qty * share * 1000) / 1000, sum = (adj[l.allocId] || 0) / 100, price = qty > 0 ? Math.round(sum / qty * 100) / 100 : sum;
-      var sid = _rsSaleId_(at), src = 'зал · заказ ' + full.id + ' · счёт ' + b.id + ' · ' + mark(l.allocId) + '· ' + sid + (b.receipt ? ' · чек ' + b.receipt : '') + ' · ' + ({ CASH: 'наличные', CARD: 'карта', OTHER: 'другое' }[b.method] || '');
-      var line = J.j.columns.map(function (col) {
-        switch (col) {
-          case '№': return Math.max(0, J.sh.getLastRow() - 1) + 1;
-          case 'Дата': return date; case 'Время': return time; case 'Блюдо': return it.name; case 'Количество': return qty; case 'Цена': return price; case 'Сумма': return sum;
-          case 'ФИО продавца': return full.waiter; case 'Должность': return 'Официант'; default: return '';
-        }
-      });
-      _mcJournalAppendTo_(J.sh, c.op, src, line);
-      try { if (typeof _mcMirrorRow_ === 'function') _mcMirrorRow_('J36', J.sh.getLastRow()); } catch (e) {}
-      try { if (site && typeof _v97SaleTag_ === 'function') _v97SaleTag_(sid, site, 'HALL'); } catch (e) {}
+      // Recover the original SaleID from J36 when revenue was written but the COGS commit was interrupted.
+      var priorSale = /\\b(SL-\\d{8}-[0-9A-F]{8})\\b/.exec(existingSrc), sid = priorSale ? priorSale[1] : _rsSaleId_(at);
+      var src = revenuePosted ? existingSrc : ('зал · заказ ' + full.id + ' · счёт ' + b.id + ' · ' + mark(l.allocId) + '· ' + sid + (b.receipt ? ' · чек ' + b.receipt : '') + ' · ' + ({ CASH: 'наличные', CARD: 'карта', OTHER: 'другое' }[b.method] || ''));
+      if (!revenuePosted) {
+        var line = J.j.columns.map(function (col) {
+          switch (col) {
+            case '№': return Math.max(0, J.sh.getLastRow() - 1) + 1;
+            case 'Дата': return date; case 'Время': return time; case 'Блюдо': return it.name; case 'Количество': return qty; case 'Цена': return price; case 'Сумма': return sum;
+            case 'ФИО продавца': return full.waiter; case 'Должность': return 'Официант'; default: return '';
+          }
+        });
+        _mcJournalAppendTo_(J.sh, c.op, src, line);
+        try { if (typeof _mcMirrorRow_ === 'function') _mcMirrorRow_('J36', J.sh.getLastRow()); } catch (e) {}
+        try { if (site && typeof _v97SaleTag_ === 'function') _v97SaleTag_(sid, site, 'HALL'); } catch (e) {}
+      }
       // себестоимость: партии, списанные производством позиции (этап 6) — в доле продажи
       var tk = tks[it.ticketId], cons = tk ? _rsJ_(tk['Списано по партиям'], null) : null, scale = share;
       if (cons && cons.lines && cons.lines.length) {
@@ -76,8 +81,8 @@ function _rsPostSales_(c, full) {
         _v71Commit_(sid, { item: { kind: 'DISH', name: it.name, code: it.code, unit: 'порц.' }, qty: qty, lines: lines2, short: short2, unreleased: [], cost: cost, est: est, status: short2.length ? 'PARTIAL' : 'FULL' },
           { at: at, seller: full.waiter, author: _rsWho_(c.s), opId: c.op.id });
       }
-      try { if (typeof _mcCreateFactInternal_ === 'function') _mcCreateFactInternal_({ factType: 'SALE', objectType: 'SALE', objectId: sid, operationType: 'SALE', dateTime: at, value: sum, unit: 'RUB', result: 'RECORDED',
-        source: 'J36', employeeName: full.waiter, description: 'Продажа зала ' + it.name + ' × ' + qty + ' (заказ ' + full.id + ')', skipRules: true }, c.s); } catch (e) {}
+      if (!revenuePosted) { try { if (typeof _mcCreateFactInternal_ === 'function') _mcCreateFactInternal_({ factType: 'SALE', objectType: 'SALE', objectId: sid, operationType: 'SALE', dateTime: at, value: sum, unit: 'RUB', result: 'RECORDED',
+        source: 'J36', employeeName: full.waiter, description: 'Продажа зала ' + it.name + ' × ' + qty + ' (заказ ' + full.id + ')', skipRules: true }, c.s); } catch (e) {} }
       ids.push(sid); out.sales.push({ saleId: sid, bill: b.id, dish: it.name, qty: qty, sumKop: adj[l.allocId] || 0, withCost: !!(cons && cons.lines && cons.lines.length) });
     });
     out.bills[b.id] = ids;
