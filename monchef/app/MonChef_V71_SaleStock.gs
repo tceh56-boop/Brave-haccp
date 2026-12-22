@@ -298,6 +298,9 @@ function _v71Run_(item, qty, o) {
 /** Связи партий с продажей и запись листа «Продажи_Списание_V71». Вызывается под блокировкой после строки журнала продаж. */
 function _v71Commit_(saleId, p, meta) {
   meta = meta || {};
+  var ledger = _v71Sheet_(), existing = ledger.getLastRow() > 1 ? ledger.getRange(2, 1, ledger.getLastRow() - 1, 1).getValues() : [];
+  // SaleID is the durable idempotency key. A retry after J36 was written must not duplicate COGS.
+  for (var i = 0; i < existing.length; i++) if (String(existing[i][0]) === String(saleId)) return { replay: true, saleId: saleId };
   var actor = meta.seller || '', when = meta.at || new Date();
   if (typeof _mcCreateTraceLink_ === 'function') {
     var agg = {};
@@ -309,7 +312,7 @@ function _v71Commit_(saleId, p, meta) {
     else _mcCreateTraceLink_('SALE', saleId, 'ПО_ТОВАРУ', 'PRODUCT', String(p.item.code || p.item.name), { dateTime: when, actor: actor, source: 'J36' });
   }
   var tz = _mcTz_();
-  _v71Sheet_().appendRow([saleId, Utilities.formatDate(when, tz, 'dd.MM.yyyy'), Utilities.formatDate(when, tz, 'HH:mm'), p.item.name, p.item.kind === 'DISH' ? 'блюдо по ТТК' : 'товар без ТТК',
+  ledger.appendRow([saleId, Utilities.formatDate(when, tz, 'dd.MM.yyyy'), Utilities.formatDate(when, tz, 'HH:mm'), p.item.name, p.item.kind === 'DISH' ? 'блюдо по ТТК' : 'товар без ТТК',
     p.item.code || '', p.qty, p.item.unit, JSON.stringify(p.lines), JSON.stringify(p.short), JSON.stringify(p.unreleased), p.cost, p.est, p.status, actor, meta.author || '', meta.opId || '', new Date()]);
 }
 
