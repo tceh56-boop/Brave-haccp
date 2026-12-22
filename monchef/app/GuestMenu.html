@@ -153,7 +153,7 @@ function pump() {
   var m = Q.shift(); BUSY++;
   var parts = [], mime = '';
   var next = function (i) {
-    srv('rsPublicMedia', { id: m.id, part: i }, function (d) {
+    srv('rsPublicMedia', { id: m.id, part: i, t: T }, function (d) {
       mime = d.mime; parts[i] = d.data;
       if (i + 1 < d.parts) return next(i + 1);
       var bins = parts.map(function (b64) { var s = atob(b64), a = new Uint8Array(s.length); for (var k = 0; k < s.length; k++) a[k] = s.charCodeAt(k); return a; });
