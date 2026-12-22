@@ -126,8 +126,8 @@
     },
     {
       "file": "Console.html",
-      "bytes": 1284911,
-      "sha256": "67bf95b517e449917166f402a0c8e0939ed6afe34fc12539cff92edeea0f1c88"
+      "bytes": 1289591,
+      "sha256": "3dfa2c711cca79ac3703cd097a0023ad7a85a3b63eeff6c769424088f3203040"
     },
     {
       "file": "Corrections.html",
@@ -1031,8 +1031,13 @@
     },
     {
       "file": "zz_MonChef_V102_SupplierPayables.gs",
-      "bytes": 13847,
-      "sha256": "a4045ea4101e667f30c3cf9ae64a934694f2dbfb4ca7281dc0db1ad42b5ec199"
+      "bytes": 14282,
+      "sha256": "2f0d171c1e06cb242d6024487050d1f75d94716de410e7c60498d3440b4d023e"
+    },
+    {
+      "file": "zz_MonChef_V103_CashForecast.gs",
+      "bytes": 12196,
+      "sha256": "b8280d8fb4a16dc2249604c5003e024244643ecfbaa57d17f9cfac8ead707c1c"
     },
     {
       "file": "zzz_MonChef_Gate.gs",
