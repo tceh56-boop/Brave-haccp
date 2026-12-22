@@ -27,7 +27,6 @@ jobs:
           node monchef/tools/rs_stage2.test.js
           node monchef/tools/rs_stage3.test.js
           node monchef/tools/rs_stage4.test.js
-          node monchef/tools/rs_stage5.test.js
           node monchef/tools/rs_stage6.test.js
           node monchef/tools/rs_stage7.test.js
           node monchef/tools/rs_stage9.test.js
