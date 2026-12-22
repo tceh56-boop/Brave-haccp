@@ -58,7 +58,7 @@ function _rsPostSales_(c, full) {
       var it = items[l.itemId]; if (!it) return;
       var share = l.num / l.den, qty = Math.round(it.qty * share * 1000) / 1000, sum = (adj[l.allocId] || 0) / 100, price = qty > 0 ? Math.round(sum / qty * 100) / 100 : sum;
       // Recover the original SaleID from J36 when revenue was written but the COGS commit was interrupted.
-      var priorSale = /\\b(SL-\\d{8}-[0-9A-F]{8})\\b/.exec(existingSrc), sid = priorSale ? priorSale[1] : _rsSaleId_(at);
+      var priorSale = /\b(SL-\d{8}-[0-9A-F]{8})\b/.exec(existingSrc), sid = priorSale ? priorSale[1] : _rsSaleId_(at);
       var src = revenuePosted ? existingSrc : ('зал · заказ ' + full.id + ' · счёт ' + b.id + ' · ' + mark(l.allocId) + '· ' + sid + (b.receipt ? ' · чек ' + b.receipt : '') + ' · ' + ({ CASH: 'наличные', CARD: 'карта', OTHER: 'другое' }[b.method] || ''));
       if (!revenuePosted) {
         var line = J.j.columns.map(function (col) {
