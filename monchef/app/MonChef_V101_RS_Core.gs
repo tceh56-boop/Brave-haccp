@@ -256,18 +256,40 @@ function rsTxRecover(json, token) {
  * Сохраняется только успешный ответ: после отказа (проверка, конфликт) тот же ключ можно повторить.
  */
 function _rsOnce_(key, fnName, s, op, fn) {
-  var rows = _rsRows_(MC_RS_SH_.IDEM);
+  var rows = _rsRows_(MC_RS_SH_.IDEM), employeeId = String(s.user_id || ''), rec = null;
   for (var i = rows.length - 1; i >= 0; i--) {
     if (String(rows[i].IdempotencyKey) !== key) continue;
-    if (String(rows[i]['Функция']) !== fnName || String(rows[i].EmployeeID) !== String(s.user_id || ''))
+    rec = rows[i];
+    if (String(rec['Функция']) !== fnName || String(rec.EmployeeID) !== employeeId)
       throw new Error('VALIDATION: ключ операции уже использован другим действием');
-    return { replay: true, res: String(rows[i]['Ответ']) };
+    var state = String(rec['Статус'] || '');
+    if (state === 'DONE') return { replay: true, res: String(rec['Ответ'] || '') };
+    if (state === 'RUNNING' || state === 'UNCERTAIN')
+      throw new Error('CONFLICT: операция с этим ключом уже началась, но не подтверждена. Повторная запись заблокирована во избежание дубля; проверьте журнал транзакций и состояние заказа.');
+    if (state !== 'REJECTED')
+      throw new Error('CONFLICT: ключ операции находится в состоянии «' + state + '». Требуется проверка журнала.');
+    break;
   }
-  var res = fn();
-  var ok = false; try { ok = JSON.parse(res).success === true; } catch (e) {}
-  if (ok) _rsUpsert_(MC_RS_SH_.IDEM, { IdempotencyKey: key, 'Функция': fnName, EmployeeID: String(s.user_id || ''), 'Создано': new Date(), 'Статус': 'DONE',
-    'Ответ': res.length < 45000 ? res : _ok_({ replayTruncated: true }, op && op.id), OperationID: (op && op.id) || '' }, rows);
-  return { replay: false, res: res };
+  // Durable reservation BEFORE business side effects. If execution is interrupted, the same key
+  // cannot start a second transaction until an operator has reconciled the first attempt.
+  rec = rec || { IdempotencyKey: key, 'Функция': fnName, EmployeeID: employeeId, 'Создано': new Date() };
+  rec['Статус'] = 'RUNNING'; rec['Ответ'] = ''; rec.OperationID = (op && op.id) || '';
+  _rsUpsert_(MC_RS_SH_.IDEM, rec, rows);
+  try {
+    var res = fn(), ok = false;
+    try { ok = JSON.parse(res).success === true; } catch (e) {}
+    rec['Статус'] = ok ? 'DONE' : 'REJECTED';
+    rec['Ответ'] = res.length < 45000 ? res : _ok_({ replayTruncated: true }, op && op.id);
+    _rsUpsert_(MC_RS_SH_.IDEM, rec, rows);
+    return { replay: false, res: res };
+  } catch (e) {
+    // The operation may already have written some rows. Keep the reservation blocked;
+    // a retry must never blindly repeat a partially completed business operation.
+    rec['Статус'] = 'UNCERTAIN';
+    rec['Ответ'] = String(e && (e.message || e) || 'interrupted').slice(0, 1000);
+    try { _rsUpsert_(MC_RS_SH_.IDEM, rec, rows); } catch (writeError) {}
+    throw e;
+  }
 }
 /**
  * Общая обёртка записывающих функций зала: вход и право → операция → блокировка → ключ → действие → аудит.
