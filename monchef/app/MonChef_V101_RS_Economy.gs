@@ -44,24 +44,22 @@ function _rsPostSales_(c, full) {
   var items = {}; full.items.forEach(function (it) { items[it.id] = it; });
   var tks = {}; _rsRows_(MC_RS_SH_.QUEUE).forEach(function (q) { if (String(q.OrderID) === full.id) tks[String(q.TicketID)] = q; });
   var site = null; try { var S = _v97Sites_(); site = S.filter(function (x) { return x.id === full.siteId; })[0] || S.filter(function (x) { return x.id === 'SITE-MAIN'; })[0] || null; } catch (e) {}
-  var out = { sales: [], bills: {} };
-  (full.bills || []).filter(function (b) { return b.status === 'PAID'; }).forEach(function (b) {
+  var out = { sales: [], bills: {} }, paidBills = (full.bills || []).filter(function (b) { return b.status === 'PAID'; }), consumeByItem = {}, missingConsumption = [];
+  // Validate the entire paid order before the first journal or COGS write. A missing result
+  // on a later bill must not leave earlier bills partially posted.
+  paidBills.forEach(function (b) { b.lines.forEach(function (l) {
+    var it = items[l.itemId], tk = it && tks[it.ticketId], cons = tk ? _rsJ_(tk['Списано по партиям'], null) : null;
+    if (!it) missingConsumption.push('позиция ' + l.itemId + ' не найдена');
+    else if (!tk) missingConsumption.push('«' + it.name + '»: нет задания производства');
+    else if (!cons || !cons.status || cons.status === 'ALREADY') missingConsumption.push('«' + it.name + '»: нет подтверждённого результата списания');
+    else consumeByItem[l.itemId] = cons;
+  }); });
+  if (missingConsumption.length) throw new Error('CONFLICT: продажа не проведена — ' + missingConsumption.join('; ') + '. Сверьте кухню и склад.');
+  paidBills.forEach(function (b) {
     var row = _rsRows_(MC_RS_SH_.BILLS).filter(function (x) { return String(x.BillID) === b.id; })[0];
     var at = row && _rsIsDate_(row['Подтверждено']) ? row['Подтверждено'] : new Date(), tz = _mcTz_();
     var date = Utilities.formatDate(at, tz, 'dd.MM.yyyy'), time = Utilities.formatDate(at, tz, 'HH:mm');
-    var adj = _rsDistribute_(b.lines, b.totalKop), ids = [], consumeByItem = {};
-    // A paid bill is not enough to post a sale: every allocated item must have a production
-    // ticket and a durable consumption outcome. Otherwise revenue could be booked without
-    // the corresponding stock/COGS trail after a partial KDS failure.
-    var missingConsumption = [];
-    b.lines.forEach(function (l) {
-      var it = items[l.itemId], tk = it && tks[it.ticketId], cons = tk ? _rsJ_(tk['Списано по партиям'], null) : null;
-      if (!it) missingConsumption.push('позиция ' + l.itemId + ' не найдена');
-      else if (!tk) missingConsumption.push('«' + it.name + '»: нет задания производства');
-      else if (!cons || !cons.status || cons.status === 'ALREADY') missingConsumption.push('«' + it.name + '»: нет подтверждённого результата списания');
-      else consumeByItem[l.itemId] = cons;
-    });
-    if (missingConsumption.length) throw new Error('CONFLICT: продажа не проведена — ' + missingConsumption.join('; ') + '. Сверьте кухню и склад.');
+    var adj = _rsDistribute_(b.lines, b.totalKop), ids = [];
     var pendingRevenue = b.lines.some(function (l) { return !posted.some(function (s) { return s.indexOf(mark(l.allocId)) >= 0; }); });
     // If revenue is already posted, allow COGS reconciliation even when the accounting period is now closed.
     if (pendingRevenue) {
@@ -99,7 +97,7 @@ function _rsPostSales_(c, full) {
       }
       if (!revenuePosted) { try { if (typeof _mcCreateFactInternal_ === 'function') _mcCreateFactInternal_({ factType: 'SALE', objectType: 'SALE', objectId: sid, operationType: 'SALE', dateTime: at, value: sum, unit: 'RUB', result: 'RECORDED',
         source: 'J36', employeeName: full.waiter, description: 'Продажа зала ' + it.name + ' × ' + qty + ' (заказ ' + full.id + ')', skipRules: true }, c.s); } catch (e) {} }
-      ids.push(sid); out.sales.push({ saleId: sid, bill: b.id, dish: it.name, qty: qty, sumKop: adj[l.allocId] || 0, withCost: !!(cons && cons.status !== 'NO_TTK') });
+      ids.push(sid); out.sales.push({ saleId: sid, bill: b.id, dish: it.name, qty: qty, sumKop: adj[l.allocId] || 0, withCost: !!(cons && cons.status !== 'NO_TTK' && ((cons.lines && cons.lines.length) || (cons.short && cons.short.length))) });
     });
     out.bills[b.id] = ids;
   });
