@@ -107,7 +107,17 @@ t('«Готовить» проверяет наличие (без списани
 t('повтор не списывает второй раз', () => {
   const tk = kds(BAR, 'BAR').tickets[0], rum0 = left('Ром белый');
   const q = ss.getSheetByName('ОчередьПроизводства_V1').getDataRange().getValues(), h = q[0], raw = {}; h.forEach((k, i) => raw[k] = q.find(r => r[0] === tk.id)[i]);
-  const r = C._withLock_(() => C._rsConsume_(raw, null, false)); assert.strictEqual(r.status, 'ALREADY'); assert.strictEqual(left('Ром белый'), rum0);
+  const r = C._withLock_(() => C._rsConsume_(raw, null, false)); assert.strictEqual(r.status, 'FULL'); assert.strictEqual(r.recovered, true); assert.strictEqual(left('Ром белый'), rum0);
+});
+t('если расход найден, но нет снимка партий ни в реестре, ни в KDS — повтор не маскирует его как нулевую себестоимость', () => {
+  const tk = kds(BAR, 'BAR').tickets[0], qsh = ss.getSheetByName('ОчередьПроизводства_V1'), qv = qsh.getDataRange().getValues(), qh = qv[0];
+  const qi = qv.findIndex(r => r[qh.indexOf('TicketID')] === tk.id); assert.ok(qi > 0);
+  qsh.getRange(qi + 1, qh.indexOf('Списано по партиям') + 1).setValue('');
+  qsh.getRange(qi + 1, qh.indexOf('Себестоимость, коп') + 1).setValue('');
+  const csh = ss.getSheetByName('СписаниеЗаданий_RS'), cv = csh.getDataRange().getValues(), ci = cv.findIndex(r => r[0] === tk.id); assert.ok(ci > 0);
+  csh.deleteRow(ci + 1);
+  const raw = {}; qh.forEach((k, i) => raw[k] = qv[qi][i]);
+  assert.throws(() => C._withLock_(() => C._rsConsume_(raw, null, false)), /снимок партий и себестоимости отсутствует/);
 });
 t('нехватка: недостающее не досписывается, бармен видит предупреждение, менеджеру бара — уведомление', () => {
   ok(call('rsItemAdd', WAI, { idem: key(), orderId: o5, items: [{ code: 'B012', qty: 1 }] }));
