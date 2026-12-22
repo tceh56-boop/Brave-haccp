@@ -69,7 +69,7 @@ table.f{width:100%;border-collapse:collapse;font-size:14px}table.f td,table.f th
 </div>
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 <script>
-var S = { tab: 'plan', mode: 'day', data: null, list: null, dishes: null, hall: '', pend: {} };
+var S = { tab: 'plan', mode: 'day', data: null, list: null, dishes: null, hall: '', pend: {}, pendSig: {} };
 function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function $(id) { return document.getElementById(id); }
 function pad(n) { return ('0' + n).slice(-2); }
@@ -85,10 +85,13 @@ function call(fn, data, done, fail) {
     if (x && x.success) done(x.data); else (fail || function (m) { note(m); })(x && x.error ? (x.error.message || x.error) : (x && x.message) || 'Ошибка');
   }).withFailureHandler(function (e) { (fail || function (m) { note(m); })('Нет связи с сервером. Повторите — повтор не создаст дубль: ' + (e && e.message || e)); })[fn](JSON.stringify(data || {}));
 }
-/** Записывающий вызов с ключом операции: ключ живёт до ответа сервера, повтор после обрыва связи идёт с тем же ключом. */
+/** Ключ повторяется только для того же запроса; изменённые параметры получают новый ключ. */
 function act(slot, fn, data, done, fail) {
-  var k = S.pend[slot] || (S.pend[slot] = uuid()); data.idem = k;
-  call(fn, data, function (r) { delete S.pend[slot]; done(r); }, function (m) { if (!/Нет связи/.test(m)) delete S.pend[slot]; (fail || note)(m); });
+  data = data || {};
+  var sig = fn + '|' + JSON.stringify(data);
+  if (S.pend[slot] && S.pendSig[slot] !== sig) S.pend[slot] = uuid();
+  var k = S.pend[slot] || (S.pend[slot] = uuid()); S.pendSig[slot] = sig; data.idem = k;
+  call(fn, data, function (r) { delete S.pend[slot]; delete S.pendSig[slot]; done(r); }, function (m) { if (!/Нет связи/.test(m)) { delete S.pend[slot]; delete S.pendSig[slot]; } (fail || note)(m); });
 }
 var ST = { NEW: 'новое', CONFIRMED: 'подтверждено', WAITING: 'ожидание', ARRIVED: 'гость пришёл', SEATED: 'стол занят', CLOSED: 'закрыто', CANCELLED: 'отменено', NO_SHOW: 'не пришёл' };
 var NEXT = { NEW: ['CONFIRMED', 'WAITING', 'ARRIVED', 'SEATED', 'CANCELLED', 'NO_SHOW'], CONFIRMED: ['ARRIVED', 'SEATED', 'WAITING', 'CANCELLED', 'NO_SHOW'], WAITING: ['CONFIRMED', 'CANCELLED'], ARRIVED: ['SEATED', 'CANCELLED'], SEATED: ['CLOSED'] };
