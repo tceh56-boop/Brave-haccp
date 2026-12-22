@@ -99,7 +99,7 @@ function _rsPostSales_(c, full) {
       }
       if (!revenuePosted) { try { if (typeof _mcCreateFactInternal_ === 'function') _mcCreateFactInternal_({ factType: 'SALE', objectType: 'SALE', objectId: sid, operationType: 'SALE', dateTime: at, value: sum, unit: 'RUB', result: 'RECORDED',
         source: 'J36', employeeName: full.waiter, description: 'Продажа зала ' + it.name + ' × ' + qty + ' (заказ ' + full.id + ')', skipRules: true }, c.s); } catch (e) {} }
-      ids.push(sid); out.sales.push({ saleId: sid, bill: b.id, dish: it.name, qty: qty, sumKop: adj[l.allocId] || 0, withCost: !!(cons && cons.lines && cons.lines.length) });
+      ids.push(sid); out.sales.push({ saleId: sid, bill: b.id, dish: it.name, qty: qty, sumKop: adj[l.allocId] || 0, withCost: !!(cons && cons.status !== 'NO_TTK') });
     });
     out.bills[b.id] = ids;
   });
