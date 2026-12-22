@@ -27,7 +27,7 @@ var MC_RS_SH_ = {
   ORDERS: 'ЗаказыЗала_V1', GUESTS: 'ГостиЗаказа_V1', COURSES: 'КурсыЗаказа_V1', ITEMS: 'ПозицииЗаказа_V1', QUEUE: 'ОчередьПроизводства_V1',
   BILLS: 'СчетаВнутренние_V1', ALLOC: 'РаспределениеСчета_V1',
   MENU_PUB: 'МенюПубликация_V1', MEDIA: 'МедиаМеню_V1', MENU_SNAP: 'МенюСнимок_V1', GUEST_REQ: 'ГостевыеЗаявки_V1',
-  STOPGO: 'СтопГО_V1'
+  STOPGO: 'СтопГО_V1', CONSUME: 'СписаниеЗаданий_RS'
 };
 var MC_RS_HEAD_ = {};
 MC_RS_HEAD_[MC_RS_SH_.HALLS] = ['HallID', 'SiteID', 'Название', 'Порядок', 'Ширина', 'Высота', 'Статус'].concat(MC_RS_STD_);
@@ -54,6 +54,7 @@ MC_RS_HEAD_[MC_RS_SH_.MENU_SNAP] = ['DishCode', 'Снимок', 'Опублик�
 MC_RS_HEAD_[MC_RS_SH_.GUEST_REQ] = ['RequestID', 'SiteID', 'TableID', 'Стол', 'Позиции', 'Комментарий', 'Статус', 'OrderID', 'Решил', 'Решено', 'Причина', 'Создано', 'IdempotencyKey'].concat(MC_RS_STD_);
 MC_RS_HEAD_[MC_RS_SH_.STOPGO] = ['StopID', 'DishCode', 'Название', 'Подразделение', 'Статус', 'Остаток', 'Причина', 'Комментарий', 'Ответственный', 'С', 'Восстановил', 'Восстановлено',
   'Причина восстановления', 'Актуально'].concat(MC_RS_STD_);
+MC_RS_HEAD_[MC_RS_SH_.CONSUME] = ['TicketID', 'ResultJSON', 'CreatedAt', 'OperationID'];
 MC_RS_HEAD_[MC_RS_SH_.EVENTS] = ['EventID', 'Время', 'ObjectType', 'ObjectID', 'BookingID', 'OrderID', 'Событие', 'Было', 'Стало', 'Сотрудник', 'EmployeeID', 'OperationID'];
 MC_RS_HEAD_[MC_RS_SH_.IDEM] = ['IdempotencyKey', 'Функция', 'EmployeeID', 'Создано', 'Статус', 'Ответ', 'OperationID'];
 MC_RS_HEAD_[MC_RS_SH_.TX] = ['TxID', 'OperationID', 'Тип', 'План', 'Шагов', 'Выполнено', 'Статус', 'Ошибка', 'Начато', 'Завершено'];
