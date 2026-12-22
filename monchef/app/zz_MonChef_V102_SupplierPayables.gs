@@ -124,7 +124,7 @@ function v102PaySupplier(json,token) {
         if(amount>current.balance+0.009)return _v64Fail_(op,'VALIDATION','Оплата превышает остаток долга '+current.balance+' ₽');
         var payment={PaymentID:_spId_('PAY'),PayableID:id,RequestID:requestId,AccountID:accountId,Дата:date,Сумма:amount,Способ:String(d.method||'BANK'),Документ:String(d.document||''),Комментарий:String(d.comment||''),Создано:new Date(),КемСоздано:_v64Who_(op),OperationID:op.id};
         var psh=_spSheet_(MC_SP_PAYMENTS_,MC_SP_PAYMENT_HEAD_);psh.appendRow(MC_SP_PAYMENT_HEAD_.map(function(k){return payment[k]===undefined?'':payment[k];}));
-      } else if(String(old.PayableID)!==id||String(old.AccountID||'')!==accountId||_spMoney_(old['Сумма'])!==amount)return _v64Fail_(op,'VALIDATION','Ключ платежа уже использован с другими параметрами');
+      } else if(String(old.PayableID)!==id||String(old.AccountID||'')!==accountId||_spMoney_(old['Сумма'])!==amount||_spIso_(_spDate_(old['Дата']))!==_spIso_(date)||String(old['Способ']||'')!==String(d.method||'BANK')||String(old['Документ']||'')!==String(d.document||''))return _v64Fail_(op,'VALIDATION','Ключ платежа уже использован с другими параметрами');
       var updated=_spRecalc_(id);
       _audit_(op,'SUPPLIER_PAYMENT',MC_SP_PAYMENTS_,old?old.PaymentID:'PAYMENT',null,{payableId:id,amount:amount,balance:updated.balance});
       _endOp_(op,'COMPLETED');return _ok_({payableId:id,paid:updated.paid,balance:updated.balance,status:updated.status},op.id);
