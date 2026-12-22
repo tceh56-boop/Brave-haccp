@@ -16,6 +16,7 @@ ok(call('v103SaveCashEntry',{accountId:cash,kind:'ACTUAL',direction:'OUT',date:'
 ok(call('v103SaveCashEntry',{accountId:bank,kind:'PLANNED',direction:'IN',date:'2026-11-26',amount:1500,category:'Ожидаемое поступление',requestId:key()}));
 ok(call('v103SaveCashEntry',{accountId:bank,kind:'PLANNED',direction:'OUT',date:'2026-11-26',amount:2000,category:'Аренда',requestId:key()}));
 const ph=['PayableID','SupplierID','Поставщик','Накладная','DocumentID','ReceiptOperationID','ДатаПриёмки','СрокОплаты','ОтсрочкаДней','Сумма','Оплачено','Остаток','Статус','Комментарий','Создано','КемСоздано','Обновлено','КемОбновлено','OperationID'];
+const cancelMe=ok(call('v103SaveCashEntry',{accountId:bank,kind:'PLANNED',direction:'OUT',date:'2026-11-28',amount:900,category:'Тестовая выплата',requestId:key()})).entryId;
 const psh=C._spSheet_('Финансы_ДолгиПоставщикам',ph);
 const p={PayableID:'AP-TEST-1',SupplierID:'SUP-1',Поставщик:'ООО МСОПРОДУКТ',Накладная:'МС-001',ДатаПриёмки:'2026-11-20',СрокОплаты:'2026-11-27',ОтсрочкаДней:7,Сумма:6000,Оплачено:0,Остаток:6000,Статус:'OPEN'};
 psh.appendRow(ph.map(k=>p[k]===undefined?'':p[k]));
@@ -25,15 +26,17 @@ const replay=ok(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:bank,amo
 assert.strictEqual(replay.balance,4000);
 err(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:cash,amount:2000,date:'2026-11-25',method:'CASH',requestId:'supplier-pay-1'}));
 err(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:bank,amount:1000,date:'2026-11-26',method:'BANK',requestId:'future-pay'}));
+ok(call('v103CancelCashEntry',{entryId:cancelMe,reason:'ошибочно внесённый тестовый план'}));
 const forecast=ok(call('v103GetCashForecast',{days:7}));
-console.log('DEBUG2',JSON.stringify({payables:C._v103Payables_(),parsed:C._spIso_(C._spDate_('2026-11-27T00:00:00.000Z')),forecast:forecast.daily}));
 assert.strictEqual(forecast.summary.cashNow,10500);
 assert.strictEqual(forecast.summary.debt,4000);
 assert.strictEqual(forecast.daily.find(x=>x.date==='2026-11-26').closing,10000);
 assert.strictEqual(forecast.daily.find(x=>x.date==='2026-11-27').closing,6000);
+assert.strictEqual(forecast.daily.find(x=>x.date==='2026-11-28').closing,6000,'отменённое движение исключено из прогноза');
 assert.strictEqual(forecast.summary.firstGap,null);
 console.log('  ✓ current cash/bank balances include actual movements and supplier payment once');
 console.log('  ✓ planned inflow/outflow and due supplier payable are reflected by date');
 console.log('  ✓ payment replay is idempotent and changed-account replay is rejected');
 console.log('  ✓ future-dated actual payment is rejected');
+console.log('  ✓ cancelled planned movement is excluded from forecast');
 console.log('  ✓ 5/5 checks passed');
