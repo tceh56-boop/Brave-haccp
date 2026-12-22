@@ -109,6 +109,7 @@ function v102PaySupplier(json,token) {
   try{
     var d=typeof json==='string'?JSON.parse(json||'{}'):(json||{}), id=String(d.payableId||''), amount=_spMoney_(d.amount), date=_spDate_(d.date)||new Date(), requestId=String(d.requestId||'');
     if(!id||!(amount>0)||!requestId)return _v64Fail_(op,'VALIDATION','Укажите долг, сумму оплаты и идентификатор операции');
+    _v64AssertOpen_(date,'оплата поставщику');
     return _withLock_(function(){
       var sh=_spSheet_(MC_SP_PAYABLES_,MC_SP_PAYABLE_HEAD_), x=_spRows_(MC_SP_PAYABLES_,MC_SP_PAYABLE_HEAD_).filter(function(p){return String(p.PayableID)===id;})[0];
       if(!x)return _v64Fail_(op,'NOT_FOUND','Долг не найден');
