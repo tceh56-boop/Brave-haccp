@@ -49,7 +49,7 @@ MC_RS_HEAD_[MC_RS_SH_.BILLS] = ['BillID', 'OrderID', 'Название', 'Гос
   'Сбор, коп', 'Причина сбора', 'Итого, коп', 'Статус', 'Способ оплаты', 'Чек', 'Подтвердил', 'Подтверждено', 'Объединён в', 'Комментарий'].concat(MC_RS_STD_).concat(['Проведено в J36', 'Возврат']);   // этап 7 — в конце
 MC_RS_HEAD_[MC_RS_SH_.ALLOC] = ['AllocID', 'BillID', 'OrderID', 'OrderItemID', 'Доля числитель', 'Доля знаменатель', 'Статус'].concat(MC_RS_STD_);
 MC_RS_HEAD_[MC_RS_SH_.MENU_PUB] = ['DishCode', 'Категория', 'Описание', 'Порядок', 'Статус', 'Опубликовал', 'Опубликовано'].concat(MC_RS_STD_);
-MC_RS_HEAD_[MC_RS_SH_.MEDIA] = ['MediaID', 'DishCode', 'Тип', 'FileID', 'Файл', 'MIME', 'Размер', 'SHA-256', 'Обложка', 'Порядок', 'Статус', 'Загрузил', 'Загружено'].concat(MC_RS_STD_);
+MC_RS_HEAD_[MC_RS_SH_.MEDIA] = ['MediaID', 'DishCode', 'Тип', 'FileID', 'Файл', 'MIME', 'Размер', 'SHA-256', 'Обложка', 'Порядок', 'Статус', 'Загрузил', 'Загружено'].concat(MC_RS_STD_).concat(['ChunksJSON']); // chunks are stored as private Drive files for bounded media reads
 MC_RS_HEAD_[MC_RS_SH_.MENU_SNAP] = ['DishCode', 'Снимок', 'Опубликовано'].concat(MC_RS_STD_);
 MC_RS_HEAD_[MC_RS_SH_.GUEST_REQ] = ['RequestID', 'SiteID', 'TableID', 'Стол', 'Позиции', 'Комментарий', 'Статус', 'OrderID', 'Решил', 'Решено', 'Причина', 'Создано', 'IdempotencyKey'].concat(MC_RS_STD_);
 MC_RS_HEAD_[MC_RS_SH_.STOPGO] = ['StopID', 'DishCode', 'Название', 'Подразделение', 'Статус', 'Остаток', 'Причина', 'Комментарий', 'Ответственный', 'С', 'Восстановил', 'Восстановлено',
