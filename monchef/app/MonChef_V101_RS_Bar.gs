@@ -41,7 +41,15 @@ function _rsPortions_(tk, item, dish) {
  * {status: FULL | PARTIAL | NO_TTK | ALREADY, lines, short, unreleased, costKop, portions}.
  */
 function _rsConsume_(tk, item, dry) {
-  if (!dry && _rsConsumed_(String(tk.TicketID))) return { status: 'ALREADY', lines: [], short: [], unreleased: [], costKop: 0 };
+  if (!dry && _rsConsumed_(String(tk.TicketID))) {
+    // Stock was already consumed. Restore the exact batch/cost result if the KDS row write
+    // was interrupted after the stock operation committed.
+    try {
+      var saved = _rsRows_(MC_RS_SH_.CONSUME).filter(function (x) { return String(x.TicketID) === String(tk.TicketID); })[0];
+      if (saved) { var recovered = _rsJ_(saved.ResultJSON, null); if (recovered) { recovered.recovered = true; return recovered; } }
+    } catch (e) {}
+    return { status: 'ALREADY', lines: [], short: [], unreleased: [], costKop: 0 };
+  }
   var idx = _buildDishIndexes_(), dish = idx.dishByCode[String(tk.DishCode)];
   if (!dish || !dish.ing || !dish.ing.length) return { status: 'NO_TTK', lines: [], short: [], unreleased: [], costKop: 0, note: 'в ТТК нет состава — списать нечего' };
   var portions = _rsPortions_(tk, item, dish), runQty = portions, runIdx = idx, runDish = dish;
@@ -58,7 +66,12 @@ function _rsConsume_(tk, item, dry) {
     var agg = {}; r.lines.forEach(function (l) { agg[l.batchId] = (agg[l.batchId] || 0) + l.qty; });
     Object.keys(agg).forEach(function (bid) { try { _mcCreateTraceLink_('BATCH', bid, 'РЕАЛИЗОВАНА_В', 'ORDER_ITEM', String(tk.OrderItemID), { dateTime: new Date(), source: String(tk.TicketID), weight: Math.round(agg[bid] * 1000) / 1000 }); } catch (e) {} });
   }
-  return { status: r.status, portions: portions, costKop: Math.round((r.cost || 0) * 100), lines: r.lines, short: r.short, unreleased: r.unreleased };
+  var result = { status: r.status, portions: portions, costKop: Math.round((r.cost || 0) * 100), lines: r.lines, short: r.short, unreleased: r.unreleased };
+  if (!dry) {
+    var savedRows = _rsRows_(MC_RS_SH_.CONSUME);
+    _rsUpsert_(MC_RS_SH_.CONSUME, { TicketID: String(tk.TicketID), ResultJSON: JSON.stringify(result), CreatedAt: new Date(), OperationID: '' }, savedRows);
+  }
+  return result;
 }
 function _rsConsumeText_(c) {
   if (!c) return '';
