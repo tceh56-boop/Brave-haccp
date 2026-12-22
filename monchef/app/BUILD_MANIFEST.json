@@ -76,7 +76,8 @@
   "validation": {
     "gs_syntax": "PASS",
     "duplicate_functions": "PASS",
-    "ui": "Console.html (App.html удалён)"
+    "ui": "Console.html (App.html удалён)",
+    "supplier_payables_mock": "PASS: 14 calendar days, partial payment, duplicate request replay, final settlement"
   },
   "updated": "2026-12-22",
   "entry": {
@@ -1030,8 +1031,8 @@
     },
     {
       "file": "zz_MonChef_V102_SupplierPayables.gs",
-      "bytes": 13277,
-      "sha256": "13ad5f0b0d179fff26bafbef89ace9f8b756db80d2cfd94ee0029c992e51e478"
+      "bytes": 13847,
+      "sha256": "a4045ea4101e667f30c3cf9ae64a934694f2dbfb4ca7281dc0db1ad42b5ec199"
     },
     {
       "file": "zzz_MonChef_Gate.gs",
