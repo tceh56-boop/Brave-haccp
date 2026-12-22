@@ -17,7 +17,7 @@ ok(call('v103SaveCashEntry',{accountId:bank,kind:'PLANNED',direction:'IN',date:'
 ok(call('v103SaveCashEntry',{accountId:bank,kind:'PLANNED',direction:'OUT',date:'2026-11-26',amount:2000,category:'Аренда',requestId:key()}));
 const ph=['PayableID','SupplierID','Поставщик','Накладная','DocumentID','ReceiptOperationID','ДатаПриёмки','СрокОплаты','ОтсрочкаДней','Сумма','Оплачено','Остаток','Статус','Комментарий','Создано','КемСоздано','Обновлено','КемОбновлено','OperationID'];
 const psh=C._spSheet_('Финансы_ДолгиПоставщикам',ph);
-const p={PayableID:'AP-TEST-1',SupplierID:'SUP-1',Поставщик:'ООО МСОПРОДУКТ',Накладная:'МС-001',ДатаПриёмки:new Date('2026-11-20T00:00:00Z'),СрокОплаты:new Date('2026-11-27T00:00:00Z'),ОтсрочкаДней:7,Сумма:6000,Оплачено:0,Остаток:6000,Статус:'OPEN'};
+const p={PayableID:'AP-TEST-1',SupplierID:'SUP-1',Поставщик:'ООО МСОПРОДУКТ',Накладная:'МС-001',ДатаПриёмки:'2026-11-20',СрокОплаты:'2026-11-27',ОтсрочкаДней:7,Сумма:6000,Оплачено:0,Остаток:6000,Статус:'OPEN'};
 psh.appendRow(ph.map(k=>p[k]===undefined?'':p[k]));
 const payment=ok(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:bank,amount:2000,date:'2026-11-25',method:'BANK',requestId:'supplier-pay-1'}));
 assert.strictEqual(payment.balance,4000);
@@ -26,7 +26,6 @@ assert.strictEqual(replay.balance,4000);
 err(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:cash,amount:2000,date:'2026-11-25',method:'CASH',requestId:'supplier-pay-1'}));
 err(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:bank,amount:1000,date:'2026-11-26',method:'BANK',requestId:'future-pay'}));
 const forecast=ok(call('v103GetCashForecast',{days:7}));
-console.log('DEBUG',JSON.stringify({payables:C._spRows_('Финансы_ДолгиПоставщикам',ph),payments:C._spRows_('Финансы_ОплатыПоставщикам',['PaymentID','PayableID','RequestID','AccountID','Дата','Сумма','Способ','Документ','Комментарий','Создано','КемСоздано','OperationID']),daily:forecast.daily}));
 assert.strictEqual(forecast.summary.cashNow,10500);
 assert.strictEqual(forecast.summary.debt,4000);
 assert.strictEqual(forecast.daily.find(x=>x.date==='2026-11-26').closing,10000);
