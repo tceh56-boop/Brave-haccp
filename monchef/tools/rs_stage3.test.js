@@ -206,6 +206,7 @@ t('открытие по брони: предзаказ переносится �
   ok(call('rsBillPay', ADM, { idem: key(), billId: ob.bills[0].id, version: ob.bills[0].version, method: 'CASH' }));
   err(call('rsOrderClose', ADM, { idem: key(), orderId: busy.id, version: ob.version }), 'VALIDATION');   // блюда ещё на кухне
   ok(call('rsOrderClose', ADM, { idem: key(), orderId: busy.id, version: ob.version, force: true }));
+  err(call('rsOrderOpen', WAI, { idem: key(), tableId: T['14'].id, guests: 2 }), 'CONFLICT'); // без брони нельзя занять стол, который уже удерживает бронь
   const r = ok(call('rsOrderOpen', WAI, { idem: key(), tableId: T['14'].id, guests: 2, bookingId: bk.id }));
   assert.strictEqual(r.fromPreorder, 2);
   const o = get(WAI, r.orderId), steak2 = o.items.find(x => x.code === 'D001');
