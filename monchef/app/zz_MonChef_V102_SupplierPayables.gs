@@ -58,6 +58,9 @@ function _spCreateFromReceipt_(data) {
   var old=rows.filter(function(x){return String(x.ReceiptOperationID)===String(data.operationId);})[0];
   if(old) return {payableId:old.PayableID,amount:Number(old['Сумма'])||0,dueDate:_spIso_(_spDate_(old['СрокОплаты'])),status:old['Статус'],replay:true};
   var supplier=_mdResolveSupplier_(data.supplier,true,data.createdBy||'SYSTEM');
+  // One supplier invoice is one liability even if receiving is retried or split into several accepted batches.
+  var sameInvoice=rows.filter(function(x){return supplier && String(x.SupplierID)===String(supplier.id) && String(x['Накладная']).trim()===String(data.invoice||'').trim() && String(data.invoice||'').trim();})[0];
+  if(sameInvoice) return {payableId:sameInvoice.PayableID,amount:Number(sameInvoice['Сумма'])||0,dueDate:_spIso_(_spDate_(sameInvoice['СрокОплаты'])),status:sameInvoice['Статус'],replay:true,duplicateInvoice:true};
   var terms=supplier && supplier.paymentTermsDays!=='' && supplier.paymentTermsDays!==null && supplier.paymentTermsDays!==undefined ? Number(supplier.paymentTermsDays) : null;
   if(terms!==null && (!isFinite(terms)||terms<0||terms>365)) throw new Error('VALIDATION: отсрочка поставщика должна быть от 0 до 365 дней');
   var receipt=_spDate_(data.receiptDate)||new Date(), amount=_spMoney_(data.amount);
