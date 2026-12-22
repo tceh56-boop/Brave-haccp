@@ -34,7 +34,7 @@ function _spWrite_(sh, row, obj) {
 function _spId_(prefix) { return prefix+'-'+Utilities.formatDate(new Date(),_mcTz_(),'yyyyMMdd')+'-'+Utilities.getUuid().replace(/-/g,'').slice(0,8).toUpperCase(); }
 function _spDate_(x) {
   if (x instanceof Date && !isNaN(x.getTime())) return new Date(x.getFullYear(),x.getMonth(),x.getDate());
-  var s=String(x||'').trim(), m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  var s=String(x||'').trim(), m=/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(s);
   if(m) return new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));
   var d=_parseDate_(s); return d && !isNaN(d.getTime()) ? new Date(d.getFullYear(),d.getMonth(),d.getDate()) : null;
 }
