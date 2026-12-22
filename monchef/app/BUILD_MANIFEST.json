@@ -70,7 +70,8 @@
     "Staff shift schedule and shortage (V98)",
     "Working spreadsheet ID in installation settings (V99)",
     "Personal data technical measures (V100)",
-    "Restaurant Service: halls, tables, bookings, preorders, forecast; waiter order book — orders, courses, weighed items, production queue, internal bills and split; guest menu Reels with in-app media, publication, guest requests by table QR; role editor; kitchen and bar display, Stop/Go, serve, replace, cancel with consumption; bar roles, bar recipes and preps via MON CHEF production, stock write-off by TTK at «ready»; sale posting to J36 at order close with V64 cost, refunds by storno, shift report with Z reconciliation, preorder ingredient forecast; all staff screens inside the main window; banquets ↔ hall bookings, preorders in weekly plan, Stop/Go by stock, CCP at «ready», hall dishes in brakerage and recall, shift schedule and table assignment (V101, stages 2–9)"
+    "Restaurant Service: halls, tables, bookings, preorders, forecast; waiter order book — orders, courses, weighed items, production queue, internal bills and split; guest menu Reels with in-app media, publication, guest requests by table QR; role editor; kitchen and bar display, Stop/Go, serve, replace, cancel with consumption; bar roles, bar recipes and preps via MON CHEF production, stock write-off by TTK at «ready»; sale posting to J36 at order close with V64 cost, refunds by storno, shift report with Z reconciliation, preorder ingredient forecast; all staff screens inside the main window; banquets ↔ hall bookings, preorders in weekly plan, Stop/Go by stock, CCP at «ready», hall dishes in brakerage and recall, shift schedule and table assignment (V101, stages 2–9)",
+    "Supplier payables, deferred terms and cash-outflow calendar (V102)"
   ],
   "validation": {
     "gs_syntax": "PASS",
@@ -1004,8 +1005,8 @@
     },
     {
       "file": "Suppliers.html",
-      "bytes": 8331,
-      "sha256": "63ae1fdf0443ea456cb4cfb90477fc948b5d33cacf5081e4d996a595f5e1be82"
+      "bytes": 8539,
+      "sha256": "398433efab4a3d43da45a4b8f5b94a97ab0fff860db67c23da42dd38d043a6ac"
     },
     {
       "file": "SupplyDocs.html",
@@ -1029,8 +1030,8 @@
     },
     {
       "file": "zz_MonChef_V102_SupplierPayables.gs",
-      "bytes": 13214,
-      "sha256": "9a7774958d59f6f4f3cfcaf8557a100914e134fd1c8ada4028bd67782d13d25c"
+      "bytes": 13277,
+      "sha256": "13ad5f0b0d179fff26bafbef89ace9f8b756db80d2cfd94ee0029c992e51e478"
     },
     {
       "file": "zzz_MonChef_Gate.gs",
