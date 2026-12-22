@@ -51,7 +51,15 @@ function seed() {
       window.Date = class extends D { constructor(...a) { if (!a.length) super(fixed); else super(...a); } static now() { return fixed; } };
     });
     await page.route('http://monchef.test/**', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
-    await page.goto('http://monchef.test/exec?hall=1'); await page.addStyleTag({ content: '#mcxScreen{display:none!important}' });
+    await page.goto('http://monchef.test/exec?hall=1');
+    const idemProbe = await page.evaluate(() => { const old = window.call, seen = []; window.call = (fn, data, done, fail) => { seen.push(data.idem); if (seen.length < 3) fail('Нет связи с сервером'); else done({}); };
+      act('idem-probe', 'rsOrderSend', { orderId: 'probe', mode: 'all' }, () => {}, () => {});
+      act('idem-probe', 'rsOrderSend', { orderId: 'probe', mode: 'all' }, () => {}, () => {});
+      act('idem-probe', 'rsOrderSend', { orderId: 'probe', mode: 'course', course: 2 }, () => {}, () => {});
+      window.call = old; return seen; });
+    assert.strictEqual(idemProbe[0], idemProbe[1], 'повтор того же запроса сохраняет ключ');
+    assert.notStrictEqual(idemProbe[1], idemProbe[2], 'изменённый запрос получает новый ключ');
+    await page.addStyleTag({ content: '#mcxScreen{display:none!important}' });
     await page.waitForSelector('.tbl');
     await page.click('.tbl:has-text("12")');
     await page.fill('#o_guests', '2');
