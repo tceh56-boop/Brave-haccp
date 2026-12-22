@@ -116,7 +116,7 @@ t('если расход найден, но нет снимка партий н�
   qsh.getRange(qi + 1, qh.indexOf('Себестоимость, коп') + 1).setValue('');
   const csh = ss.getSheetByName('СписаниеЗаданий_RS'), cv = csh.getDataRange().getValues(), ci = cv.findIndex(r => r[0] === tk.id); assert.ok(ci > 0);
   csh.deleteRow(ci + 1);
-  const raw = {}; qh.forEach((k, i) => raw[k] = qv[qi][i]);
+  const qv2 = qsh.getDataRange().getValues(), raw = {}; qh.forEach((k, i) => raw[k] = qv2[qi][i]);
   assert.throws(() => C._withLock_(() => C._rsConsume_(raw, null, false)), /снимок партий и себестоимости отсутствует/);
 });
 t('нехватка: недостающее не досписывается, бармен видит предупреждение, менеджеру бара — уведомление', () => {
