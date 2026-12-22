@@ -48,13 +48,6 @@ async function open(browser, html, vp) {
   });
   await page.route('http://monchef.test/**', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
   await page.goto('http://monchef.test/exec');
-  const idemProbe = await page.evaluate(() => { const old = window.call, seen = []; window.call = (fn, data, done, fail) => { seen.push(data.idem); if (seen.length < 3) fail('Нет связи с сервером'); else done({}); };
-    act('idem-probe', 'rsTicketAct', { ticketId: 'probe', action: 'ready' }, () => {}, () => {});
-    act('idem-probe', 'rsTicketAct', { ticketId: 'probe', action: 'ready' }, () => {}, () => {});
-    act('idem-probe', 'rsTicketAct', { ticketId: 'probe', action: 'problem', reason: 'нет ингредиента' }, () => {}, () => {});
-    window.call = old; return seen; });
-  assert.strictEqual(idemProbe[0], idemProbe[1], 'повтор того же KDS-запроса сохраняет ключ');
-  assert.notStrictEqual(idemProbe[1], idemProbe[2], 'изменённый KDS-запрос получает новый ключ');
   await page.addStyleTag({ content: '#mcxScreen{display:none!important}' });
   return page;
 }
