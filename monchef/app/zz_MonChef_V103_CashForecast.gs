@@ -29,6 +29,7 @@ function v103GetCashForecast(json,token){
   });
   payments.forEach(function(p){if(!p.AccountID)unallocatedPaid+=_spMoney_(p['Сумма']);});
   var cashNow=Object.keys(balanceBy).reduce(function(s,k){return s+balanceBy[k];},0),flow={};
+  if(!accounts.length)issues.push('Не заведены кассы и банковские счета — прогноз ликвидности пока не рассчитан.');
   function add(day,amount,kind,label,source){if(!day||day<todayIso||day>_spIso_(_spAddDays_(today,horizon)))return;(flow[day]=flow[day]||[]).push({amount:_spMoney_(amount),kind:kind,label:label,source:source});}
   entries.forEach(function(e){if(String(e['Вид'])!=='PLANNED')return;var amt=_spMoney_(e['Сумма']);add(_v103Date_(e['Дата']),String(e['Направление'])==='IN'?amt:-amt,String(e['Направление'])==='IN'?'INFLOW':'OUTFLOW',String(e['Категория']||'Плановое движение')+(e['Контрагент']?' · '+e['Контрагент']:''),String(e.EntryID));});
   var debtTotal=0,overdue=0,termsRequired=0;
@@ -49,10 +50,11 @@ function v103GetCashForecast(json,token){
 function v103SaveCashAccount(json,token){
  var op=null;try{op=_beginOp_(token,'finance_edit','CASH_ACCOUNT_SAVE','Денежный счёт',null,null);}catch(e){return _failFrom_(e);}
  try{var d=typeof json==='string'?JSON.parse(json||'{}'):(json||{}),name=String(d.name||'').trim(),type=String(d.type||'CASH'),currency=String(d.currency||'RUB'),opening=_spMoney_(d.opening),date=_spDate_(d.openingDate)||_spDate_(new Date());
+  if(currency!=='RUB')return _v64Fail_(op,'VALIDATION','На первом этапе поддерживаются только счета в RUB — валюты нельзя складывать без курса пересчёта');
   if(name.length<2||['CASH','BANK','ACQUIRING','OTHER'].indexOf(type)<0||!isFinite(opening))return _v64Fail_(op,'VALIDATION','Укажите название, тип счёта и начальный остаток');
   var all=_v103Accounts_();if(all.some(function(a){return a.name.toLowerCase()===name.toLowerCase()&&a.active;}))return _v64Fail_(op,'DUPLICATE','Активный счёт с таким названием уже есть');
-  var id=_v103Id_('ACC'),sh=_v103Sheet_(MC_V103_ACCOUNTS_,MC_V103_ACCOUNT_HEAD_);
-  sh.appendRow(MC_V103_ACCOUNT_HEAD_.map(function(k){return ({AccountID:id,'Название':name,'Тип':type,'Валюта':currency,'НачальныйОстаток':opening,'ДатаНачальногоОстатка':date,LocationID:String(d.locationId||''),'Активен':true,'Создано':new Date(),'КемСоздано':_v64Who_(op),OperationID:op.id})[k]===undefined?'':({AccountID:id,'Название':name,'Тип':type,'Валюта':currency,'НачальныйОстаток':opening,'ДатаНачальногоОстатка':date,LocationID:String(d.locationId||''),'Активен':true,'Создано':new Date(),'КемСоздано':_v64Who_(op),OperationID:op.id})[k];}));
+  var id=_v103Id_('ACC'),sh=_v103Sheet_(MC_V103_ACCOUNTS_,MC_V103_ACCOUNT_HEAD_),obj={AccountID:id,'Название':name,'Тип':type,'Валюта':currency,'НачальныйОстаток':opening,'ДатаНачальногоОстатка':date,LocationID:String(d.locationId||''),'Активен':true,'Создано':new Date(),'КемСоздано':_v64Who_(op),OperationID:op.id};
+  sh.appendRow(MC_V103_ACCOUNT_HEAD_.map(function(k){return obj[k]===undefined?'':obj[k];}));
   _audit_(op,'CASH_ACCOUNT_SAVE',MC_V103_ACCOUNTS_,id,null,{name:name,type:type,opening:opening,openingDate:_spIso_(date)});_endOp_(op,'COMPLETED');return _ok_({accountId:id},op.id);
  }catch(e){_endOp_(op,'FAILED');return _failFrom_(e,op&&op.id);}
 }
