@@ -229,9 +229,11 @@ function tableCard(id) {
     ' · на кухне: ' + t.order.waiting + ' · готово: ' + t.order.ready + (t.order.draft ? ' · не отправлено: ' + t.order.draft : '') + '</div>' +
     '<div class="acts"><button class="btn pri" onclick="openOrder(\'' + t.order.id + '\')">Открыть заказ</button></div></div>';
   else if (d.can.order && d.date === iso(new Date())) {
-    var mineBk = bks.filter(function (b) { return ['NEW', 'CONFIRMED', 'ARRIVED'].indexOf(b.status) >= 0 && !b.orderId; });
-    h += '<div class="card"><div class="nm">Открыть стол</div><div class="grid" style="margin-top:8px"><div><label>Гостей</label><input id="o_guests" type="number" min="1" value="' + (mineBk[0] ? mineBk[0].guests : 2) + '"></div>' +
-      '<div style="grid-column:span 2"><label>Бронь</label><select id="o_bk"><option value="">без брони</option>' + mineBk.map(function (b, i) { return '<option value="' + b.id + '"' + (i === 0 ? ' selected' : '') + '>' + esc(b.start + ' ' + b.guest + ', ' + b.guests + ' гост.' + (b.preorderId ? ' · с предзаказом' : '')) + '</option>'; }).join('') + '</select></div>' +
+    var heldBk = bks.filter(function (b) { return ['NEW', 'CONFIRMED', 'ARRIVED', 'SEATED'].indexOf(b.status) >= 0; });
+    var mineBk = heldBk.filter(function (b) { return !b.orderId; });
+    if (heldBk.length && !mineBk.length) h += '<div class="card"><b>Стол удерживается действующей бронью.</b><div class="meta">Сначала откройте связанный заказ или завершите бронь. Создать заказ без брони нельзя.</div></div>';
+    else h += '<div class="card"><div class="nm">Открыть стол</div><div class="grid" style="margin-top:8px"><div><label>Гостей</label><input id="o_guests" type="number" min="1" value="' + (mineBk[0] ? mineBk[0].guests : 2) + '"></div>' +
+      '<div style="grid-column:span 2"><label>Бронь</label><select id="o_bk">' + (heldBk.length ? '' : '<option value="">без брони</option>') + mineBk.map(function (b, i) { return '<option value="' + b.id + '"' + (i === 0 ? ' selected' : '') + '>' + esc(b.start + ' ' + b.guest + ', ' + b.guests + ' гост.' + (b.preorderId ? ' · с предзаказом' : '')) + '</option>'; }).join('') + '</select></div>' +
       (d.can.orderAll ? '<div style="grid-column:1/-1"><label>Официант</label><select id="o_waiter"><option value="">' + esc(t.assigned ? 'закреплённый: ' + t.assigned.waiter : 'я') + '</option>' +
         ((d.shift && d.shift.list) || []).filter(function (x) { return x.group === 'hall'; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · смена ' + esc(x.start) + '–' + esc(x.end) + (x.now ? '' : ' (не сейчас)') + '</option>'; }).join('') + '</select></div>' : '') +
       '<div style="grid-column:1/-1"><label>Комментарий</label><input id="o_comment"></div></div><div id="f_msg"></div>' +
