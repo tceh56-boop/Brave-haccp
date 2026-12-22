@@ -190,7 +190,8 @@ function rsMediaUploadFinish(json, token) {
 }
 /** Медиа: обложка, порядок, скрыть, удалить (файл — в корзину Drive). {idem, id, version, cover, order, status: ACTIVE|HIDDEN|DELETED} */
 function rsMediaUpdate(json, token) {
-  return _rsMutate_(token, 'menu_publish', 'RS_MEDIA_UPDATE', json, function (c) {
+  var cleanupIds = [];
+  var response = _rsMutate_(token, 'menu_publish', 'RS_MEDIA_UPDATE', json, function (c) {
     var d = c.d, rows = _rsRows_(MC_RS_SH_.MEDIA), r = rows.filter(function (x) { return String(x.MediaID) === String(d.id); })[0];
     if (!r || String(r['Статус']) === 'DELETED') return { fail: ['NOT_FOUND', 'Файл не найден'] };
     _rsCheckVersion_(r, d.version);
@@ -202,13 +203,19 @@ function rsMediaUpdate(json, token) {
       rows.forEach(function (x) { if (String(x.DishCode) !== String(r.DishCode) || String(x.MediaID) === String(r.MediaID) || !(x['Обложка'] === true || String(x['Обложка']) === 'true')) return;
         var y = _rsCopy_(x); delete y._row; y['Обложка'] = false; _rsStamp_(y, c.s, c.op, false); plan.push({ sheet: MC_RS_SH_.MEDIA, row: y }); });
     }
-    if (o['Статус'] === 'DELETED') { try { DriveApp.getFileById(String(r.FileID)).setTrashed(true); } catch (e) {} }
+    if (o['Статус'] === 'DELETED') { if (r.FileID) cleanupIds.push(String(r.FileID)); _rsJ_(r.ChunksJSON, []).forEach(function (id) { if (id) cleanupIds.push(String(id)); }); }
     _rsStamp_(o, c.s, c.op, false); plan.unshift({ sheet: MC_RS_SH_.MEDIA, row: o });
     var after = _rsMediaObj_(o); delete after.fileId; delete before.fileId;
     plan.push({ sheet: MC_RS_SH_.EVENTS, row: _rsEventRow_(c.op, c.s, 'MEDIA', o.MediaID, null, 'MEDIA_UPDATED', before, after) });
     _rsPubCacheDrop_();
     return { data: { media: after, note: 'Опубликованное блюдо обновится у гостя после «Опубликовать» ещё раз' }, plan: plan, audit: { action: 'RS_MEDIA_UPDATED', entity: MC_RS_SH_.MEDIA, id: o.MediaID, before: before, after: after } };
   });
+  // Delete backing files only after the metadata transaction has committed.
+  try {
+    var parsed = JSON.parse(response);
+    if (parsed && parsed.success) cleanupIds.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
+  } catch (e) {}
+  return response;
 }
 /** Файл медиа для предпросмотра в редакторе (частями). {id, part} */
 function rsMediaGet(json, token) {
