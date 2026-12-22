@@ -49,7 +49,19 @@ function _rsPostSales_(c, full) {
     var row = _rsRows_(MC_RS_SH_.BILLS).filter(function (x) { return String(x.BillID) === b.id; })[0];
     var at = row && _rsIsDate_(row['Подтверждено']) ? row['Подтверждено'] : new Date(), tz = _mcTz_();
     var date = Utilities.formatDate(at, tz, 'dd.MM.yyyy'), time = Utilities.formatDate(at, tz, 'HH:mm');
-    var adj = _rsDistribute_(b.lines, b.totalKop), ids = [];
+    var adj = _rsDistribute_(b.lines, b.totalKop), ids = [], consumeByItem = {};
+    // A paid bill is not enough to post a sale: every allocated item must have a production
+    // ticket and a durable consumption outcome. Otherwise revenue could be booked without
+    // the corresponding stock/COGS trail after a partial KDS failure.
+    var missingConsumption = [];
+    b.lines.forEach(function (l) {
+      var it = items[l.itemId], tk = it && tks[it.ticketId], cons = tk ? _rsJ_(tk['Списано по партиям'], null) : null;
+      if (!it) missingConsumption.push('позиция ' + l.itemId + ' не найдена');
+      else if (!tk) missingConsumption.push('«' + it.name + '»: нет задания производства');
+      else if (!cons || !cons.status || cons.status === 'ALREADY') missingConsumption.push('«' + it.name + '»: нет подтверждённого результата списания');
+      else consumeByItem[l.itemId] = cons;
+    });
+    if (missingConsumption.length) throw new Error('CONFLICT: продажа не проведена — ' + missingConsumption.join('; ') + '. Сверьте кухню и склад.');
     var pendingRevenue = b.lines.some(function (l) { return !posted.some(function (s) { return s.indexOf(mark(l.allocId)) >= 0; }); });
     // If revenue is already posted, allow COGS reconciliation even when the accounting period is now closed.
     if (pendingRevenue) {
