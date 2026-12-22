@@ -215,9 +215,43 @@ function _rsPublished_() {
  * Публичное меню (без входа). {t: код стола из QR (необязательно)} → блюда со снимком, ценой на сегодня и доступностью.
  * Ничего, кроме разрешённых полей, не возвращает; причина STOP не раскрывается.
  */
+/**
+ * Публичный QR не содержит TenantID. В multi-tenant режиме находим активное предприятие
+ * по случайному коду стола из его таблицы. Клиент не может передать TenantID и выбрать чужую таблицу.
+ * Чтение выполняется только по уже существующему листу, без создания схемы у других предприятий.
+ */
+function _rsPublicTenant_(qr) {
+  if (typeof _mcMulti_ !== 'function' || !_mcMulti_()) return null;
+  var code = String(qr || '').trim().toLowerCase();
+  if (!/^[a-z0-9]{12}$/.test(code)) throw new Error('NOT_FOUND: неверный QR-код');
+  var tenants = typeof _mcTenants_ === 'function' ? _mcTenants_() : [], match = null;
+  try {
+    for (var i = 0; i < tenants.length; i++) {
+      var t = tenants[i];
+      if (typeof _mcTenantState_ === 'function' && !_mcTenantState_(t).ok) continue;
+      _mcTenantSet_(t);
+      try {
+        var book = _book_();
+        if (!book.getSheetByName(MC_RS_SH_.TABLES)) continue;
+        var table = _rsTableByQr_(code);
+        if (table) { match = { tenantId: String(t.id), table: table }; break; }
+      } catch (e) {}
+    }
+  } finally {
+    if (!match) _mcTenantSet_(null);
+  }
+  if (!match) throw new Error('NOT_FOUND: QR-код не найден');
+  return match;
+}
 function rsPublicMenu(json) {
   try {
-    var d = _rsJ_(json, {}) || {}, c = _mcCache_(), base = null;
+    var d = _rsJ_(json, {}) || {};
+    var publicCtx = null;
+    if (typeof _mcMulti_ === 'function' && _mcMulti_()) {
+      if (!d.t) throw new Error('NOT_FOUND: откройте меню по QR-коду стола');
+      publicCtx = _rsPublicTenant_(d.t);
+    }
+    var c = _mcCache_(), base = null;
     try { base = JSON.parse(c.get('rs_pub_menu') || 'null'); } catch (e) {}
     if (!base) {
       var snaps = _rsPublished_(), prices = _rsPriceIdx_(_rsToday_());
@@ -232,7 +266,7 @@ function rsPublicMenu(json) {
     var stops = _rsStopIdx_();
     base.forEach(function (x) { var st = _rsStopOf_(stops, x.id, x.dept); x.available = st.status === 'GO' || (st.status === 'LIMITED' && !(st.left === 0)); delete x.dept; });
     var table = null, order = _rsGuestOrderOn_();
-    if (d.t) { var t = _rsTableByQr_(String(d.t)); if (t) table = { number: t.number }; }
+    if (d.t) { var t = publicCtx ? publicCtx.table : _rsTableByQr_(String(d.t)); if (t) table = { number: t.number }; }
     var org = ''; try { org = String(_mcProps_().getProperty('MC_RS_MENU_TITLE') || ''); } catch (e) {}
     return JSON.stringify({ success: true, data: { title: org || 'Меню', dishes: base, guestOrder: order && !!table, table: table } });
   } catch (e) { return JSON.stringify({ success: false, error: { code: 'INTERNAL', message: 'Меню временно недоступно' } }); }
@@ -244,7 +278,7 @@ function _rsTableByQr_(code) {
 }
 /** Публичная выдача медиа частями — только файлы опубликованных блюд. {id, part} */
 function rsPublicMedia(json) {
-  try { var d = _rsJ_(json, {}) || {}; return JSON.stringify({ success: true, data: _rsServeMedia_(String(d.id || ''), parseInt(d.part, 10) || 0, true) }); }
+  try { var d = _rsJ_(json, {}) || {}; if (typeof _mcMulti_ === 'function' && _mcMulti_()) _rsPublicTenant_(d.t); return JSON.stringify({ success: true, data: _rsServeMedia_(String(d.id || ''), parseInt(d.part, 10) || 0, true) }); }
   catch (e) { return JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'Файл недоступен' } }); }
 }
 function _rsServeMedia_(id, part, publicOnly) {
@@ -271,7 +305,8 @@ function rsGuestRequest(json) {
   try {
     var d = _rsJ_(json, {}) || {};
     if (!_rsGuestOrderOn_()) return _fail_('VALIDATION', 'Заказ через меню не включён — позовите официанта');
-    var t = _rsTableByQr_(String(d.t || '')); if (!t) return _fail_('VALIDATION', 'Стол не определён — отсканируйте QR-код на столе');
+    var publicCtx = typeof _mcMulti_ === 'function' && _mcMulti_() ? _rsPublicTenant_(d.t) : null;
+    var t = publicCtx ? publicCtx.table : _rsTableByQr_(String(d.t || '')); if (!t) return _fail_('VALIDATION', 'Стол не определён — отсканируйте QR-код на столе');
     var key = _rsIdemKey_(d.idem), items = Array.isArray(d.items) ? d.items : [];
     if (!items.length || items.length > 30) return _fail_('VALIDATION', 'В заявке — от 1 до 30 блюд');
     var c = _mcCache_(), rk = 'rs_greq_' + t.id, n = parseInt(c.get(rk) || '0', 10);
