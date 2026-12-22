@@ -339,9 +339,11 @@ function rsGuestRequest(json) {
     var t = publicCtx ? publicCtx.table : _rsTableByQr_(String(d.t || '')); if (!t) return _fail_('VALIDATION', 'Стол не определён — отсканируйте QR-код на столе');
     var key = _rsIdemKey_(d.idem), items = Array.isArray(d.items) ? d.items : [];
     if (!items.length || items.length > 30) return _fail_('VALIDATION', 'В заявке — от 1 до 30 блюд');
-    var c = _mcCache_(), rk = 'rs_greq_' + t.id, n = parseInt(c.get(rk) || '0', 10);
-    if (n >= 10) return _fail_('VALIDATION', 'Слишком много заявок со стола — позовите официанта');
+    var c = _mcCache_(), rk = 'rs_greq_' + t.id;
     return _withLock_(function () {
+      // Read and increment the table throttle under the same lock as the request insert.
+      var n = parseInt(c.get(rk) || '0', 10);
+      if (n >= 10) return _fail_('VALIDATION', 'Слишком много заявок со стола — позовите официанта');
       var rows = _rsRows_(MC_RS_SH_.GUEST_REQ), same = rows.filter(function (r) { return String(r.IdempotencyKey) === key; })[0];
       if (same) return _ok_({ requestId: String(same.RequestID), status: String(same['Статус']), replay: true });
       if (rows.filter(function (r) { return String(r.TableID) === t.id && String(r['Статус']) === 'NEW'; }).length >= 3) return _fail_('VALIDATION', 'Официант ещё не принял прежние заявки — подождите или позовите его');
