@@ -26,6 +26,7 @@ assert.strictEqual(replay.balance,4000);
 err(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:cash,amount:2000,date:'2026-11-25',method:'CASH',requestId:'supplier-pay-1'}));
 err(call('v102PaySupplier',{payableId:'AP-TEST-1',accountId:bank,amount:1000,date:'2026-11-26',method:'BANK',requestId:'future-pay'}));
 const forecast=ok(call('v103GetCashForecast',{days:7}));
+console.log('DEBUG',JSON.stringify({payables:C._spRows_('Финансы_ДолгиПоставщикам',ph),payments:C._spRows_('Финансы_ОплатыПоставщикам',['PaymentID','PayableID','RequestID','AccountID','Дата','Сумма','Способ','Документ','Комментарий','Создано','КемСоздано','OperationID']),daily:forecast.daily}));
 assert.strictEqual(forecast.summary.cashNow,10500);
 assert.strictEqual(forecast.summary.debt,4000);
 assert.strictEqual(forecast.daily.find(x=>x.date==='2026-11-26').closing,10000);
