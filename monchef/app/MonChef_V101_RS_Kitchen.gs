@@ -153,7 +153,7 @@ function rsTicketCancel(json, token) {
     // этап 6: полный расход проводится по складу сразу (по ТТК, FEFO); частичный — актом списания MON CHEF по описанию (не угадываем количества)
     if (mode === 'FULL') {
       var r6 = _rsConsume_(L.row, L.item, false);
-      cons.posted = r6.status !== 'NO_TTK'; cons.stock = r6.status === 'ALREADY' ? 'списано при «Готово»' : r6.status;
+      cons.posted = r6.status !== 'NO_TTK'; cons.stock = (r6.status === 'ALREADY' || r6.recovered) ? 'списано при «Готово»' : r6.status;
       if (r6.status !== 'ALREADY') { t['Списано по партиям'] = JSON.stringify({ status: r6.status, portions: r6.portions, lines: r6.lines, short: r6.short }).slice(0, 45000); t['Себестоимость, коп'] = r6.costKop; cons.costKop = r6.costKop; }
       cons.postNote = r6.status === 'NO_TTK' ? 'в ТТК нет состава — списать нечего' : 'списано по ТТК' + (r6.short && r6.short.length ? ', ' + _rsConsumeText_(r6) : '');
     } else if (mode === 'PARTIAL') cons.postNote = 'оформите акт списания по описанию: ' + note + (_rsConsumed_(L.tk.id) ? ' (по ТТК уже списано при «Готово»)' : '');
