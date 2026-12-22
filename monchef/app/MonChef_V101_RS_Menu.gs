@@ -157,8 +157,10 @@ function rsMediaUploadPart(json, token) {
 }
 /** Завершить загрузку: части → файл в закрытой папке, строка «МедиаМеню_V1». {idem, uploadId, cover} */
 function rsMediaUploadFinish(json, token) {
-  return _rsMutate_(token, 'menu_publish', 'RS_MEDIA_UPLOAD', json, function (c) {
+  var createdChunkIds = [], uploadTempIds = [], uploadCacheKey = '';
+  var response = _rsMutate_(token, 'menu_publish', 'RS_MEDIA_UPLOAD', json, function (c) {
     var cc = _mcCache_(), k = 'rs_up_' + String(c.d.uploadId || '').replace(/[^0-9a-f]/g, ''), st = JSON.parse(cc.get(k) || 'null');
+    uploadCacheKey = k; uploadTempIds = st && st.got ? Object.keys(st.got).map(function (i) { return String(st.got[i]); }) : [];
     if (!st || st.by !== String(c.s.user_id || '')) return { fail: ['VALIDATION', 'Загрузка не найдена или устарела — начните заново'] };
     if (Object.keys(st.got).length !== st.parts) return { fail: ['VALIDATION', 'Получены не все части файла'] };
     var all = [];
@@ -174,12 +176,11 @@ function rsMediaUploadFinish(json, token) {
         var partFile = mediaFolder.createFile(Utilities.newBlob(partBytes, 'application/octet-stream', st.name + '.part-' + j));
         chunkIds.push(partFile.getId());
       }
+      createdChunkIds = chunkIds.slice();
     } catch (chunkError) {
       chunkIds.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
       throw chunkError;
     }
-    for (var j = 0; j < st.parts; j++) { try { DriveApp.getFileById(st.got[j]).setTrashed(true); } catch (e) {} }
-    cc.remove(k);
     var exists = _rsRows_(MC_RS_SH_.MEDIA).filter(function (r) { return String(r.DishCode) === st.code && String(r['Статус']) !== 'DELETED'; });
     var row = _rsStamp_({ MediaID: _rsId_('MED'), DishCode: st.code, 'Тип': st.type, FileID: '', ChunksJSON: JSON.stringify(chunkIds), 'Файл': st.name, MIME: st.mime, 'Размер': st.size, 'SHA-256': _rsHex_(all),
       'Обложка': !!c.d.cover || !exists.length, 'Порядок': exists.length + 1, 'Статус': 'ACTIVE', 'Загрузил': _rsWho_(c.s), 'Загружено': new Date() }, c.s, c.op, true);
@@ -187,6 +188,18 @@ function rsMediaUploadFinish(json, token) {
     return { data: { media: m }, plan: [{ sheet: MC_RS_SH_.MEDIA, row: row }, { sheet: MC_RS_SH_.EVENTS, row: _rsEventRow_(c.op, c.s, 'MEDIA', row.MediaID, null, 'MEDIA_UPLOADED', null, { dish: st.code, type: st.type, size: st.size, sha256: row['SHA-256'] }) }],
       audit: { action: 'RS_MEDIA_UPLOADED', entity: MC_RS_SH_.MEDIA, id: row.MediaID, after: { dish: st.code, type: st.type, size: st.size } } };
   });
+  // Keep upload parts until the media metadata transaction is committed. On a definite
+  // validation/auth rejection, remove newly created chunks; on an uncertain result, preserve them.
+  try {
+    var parsed = JSON.parse(response), code = parsed && parsed.error && parsed.error.code;
+    if (parsed && parsed.success) {
+      uploadTempIds.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
+      if (uploadCacheKey) _mcCache_().remove(uploadCacheKey);
+    } else if (['VALIDATION', 'FORBIDDEN', 'NOT_FOUND'].indexOf(String(code || '')) >= 0) {
+      createdChunkIds.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
+    }
+  } catch (e) {}
+  return response;
 }
 /** Медиа: обложка, порядок, скрыть, удалить (файл — в корзину Drive). {idem, id, version, cover, order, status: ACTIVE|HIDDEN|DELETED} */
 function rsMediaUpdate(json, token) {
