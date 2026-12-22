@@ -77,7 +77,8 @@
     "gs_syntax": "PASS",
     "duplicate_functions": "PASS",
     "ui": "Console.html (App.html удалён)",
-    "supplier_payables_mock": "PASS: 14 calendar days, partial payment, duplicate request replay, final settlement"
+    "supplier_payables_mock": "PASS: 14 calendar days, partial payment, duplicate request replay, final settlement",
+    "cashflow_mock": "PASS: actual account balances, supplier payment account allocation, planned inflow/outflow, due-date payable forecast, idempotency, future-date guard, cancellation"
   },
   "updated": "2026-12-22",
   "entry": {
@@ -126,8 +127,8 @@
     },
     {
       "file": "Console.html",
-      "bytes": 1290591,
-      "sha256": "b59340338577658f32dcd2ccfd6557034c87402d88daa8b3ef1dcaf942c8e348"
+      "bytes": 1290890,
+      "sha256": "dd6c33ff7233a4ebb6d19c25031a2fe329d1fd88e0d64b0bd2d03663465af38d"
     },
     {
       "file": "Corrections.html",
@@ -1032,12 +1033,12 @@
     {
       "file": "zz_MonChef_V102_SupplierPayables.gs",
       "bytes": 14464,
-      "sha256": "4d858dc41e3f6325d8818e33907fb7f51e7d9896cf67bdcaaf4365522cec529c"
+      "sha256": "50f6932cbd2f02319079fd38db1a459389a4a585b960f907d25ed6fe447133f4"
     },
     {
       "file": "zz_MonChef_V103_CashForecast.gs",
       "bytes": 14405,
-      "sha256": "41dd4cfe3750a45f30b418e5b6dc4fb8e524b38806a1f88e6b843dff70c6bbe6"
+      "sha256": "0c9a5973adddc49a2987e2d62a941fc0ebd7182859a5f1acf2d62858a8eac100"
     },
     {
       "file": "zzz_MonChef_Gate.gs",
