@@ -32,7 +32,7 @@ var MC_V8_ARCHIVE_MONTH_FORMAT = 'yyyy-MM-dd';
 var MC_V8_ARCHIVE_LOCK_KEY = 'MC_V8_ARCHIVE_RUNNING';
 
 function _mcV8ArchiveRoot_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var id = props.getProperty('MC_V8_ARCHIVE_ROOT_ID');
   if (id) {
     try { return DriveApp.getFolderById(id); } catch (e) {}
@@ -327,7 +327,7 @@ function archiveMonChefMonthly() {
     else if (now.getDate() <= 2) target = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     if (!target) return JSON.stringify({ ok: true, skipped: 'NOT_MONTH_END', date: now.toISOString() });
     var monthKey = Utilities.formatDate(target, _mcTz_(), 'yyyy-MM');
-    var props = PropertiesService.getScriptProperties();
+    var props = _mcProps_();
     if (_mcPropMapGet_('MC_V8_ARCHIVE_DONE', monthKey) === '1' || props.getProperty('MC_V8_ARCHIVE_DONE_' + monthKey) === '1') {
       return JSON.stringify({ ok: true, skipped: 'ALREADY_DONE', month: monthKey });
     }
@@ -462,7 +462,7 @@ function installMonChefArchiveTrigger() {
 function getMonChefArchiveStatus(token) {
   try {
     _requireAuth_(token, 'archive');
-    var props = PropertiesService.getScriptProperties();
+    var props = _mcProps_();
     var root = _mcV8ArchiveRoot_();
     var months = [];
     var it = root.getFolders();

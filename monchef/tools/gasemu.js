@@ -1,7 +1,7 @@
 // Эмулятор Google Apps Script для стенда MON CHEF: все .gs в одном контексте, таблица в памяти.
 const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
 const path = require('path');
-const G = path.resolve(__dirname, '../app') + '/';
+const G = path.resolve(process.env.MC_APP_DIR || path.resolve(__dirname, '../app')) + '/';   // MC_APP_DIR — другая папка сборки (проверка установленного проекта)
 
 function makeSheet(name) {
   const sh = { name, data: [], frozen: 0 };
@@ -26,19 +26,21 @@ function makeSheet(name) {
     getLastRow: () => { for (let i = sh.data.length - 1; i >= 0; i--) if ((sh.data[i] || []).some(x => x !== '' && x !== null && x !== undefined)) return i + 1; return 0; },
     getLastColumn: () => width(), getMaxRows: () => Math.max(1000, sh.data.length), getMaxColumns: () => Math.max(26, width()),
     getDataRange: () => range(1, 1, Math.max(1, sh.getLastRow()), Math.max(1, width())),
-    getRange: (a, b, c, d) => { if (typeof a === 'string') { const m = /^([A-Z]+)(\d+)$/.exec(a); const col = m[1].split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0); return range(+m[2], col, 1, 1); } return range(a, b, c, d); },
+    getRange: (a, b, c, d) => { if (typeof a === 'string') { const cc = /^([A-Z]+):\1$/.exec(a); if (cc) { const cn = cc[1].split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0); return range(1, cn, Math.max(1, sh.getLastRow()), 1); } const m = /^([A-Z]+)(\d+)$/.exec(a); const col = m[1].split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0); return range(+m[2], col, 1, 1); } return range(a, b, c, d); },
     appendRow: r => { const n = sh.getLastRow(); sh.data[n] = r.slice(); sh.data.length = Math.max(sh.data.length, n + 1); return sh; },
     setFrozenRows: n => { sh.frozen = n; }, getFrozenRows: () => sh.frozen, clear: () => { sh.data = []; return sh; }, clearContents: () => { sh.data = []; return sh; },
     deleteRow: r => { sh.data.splice(r - 1, 1); }, deleteRows: (r, n) => { sh.data.splice(r - 1, n); }, insertColumnAfter: () => sh, autoResizeColumns: () => sh, hideSheet: () => sh,
-    getParent: () => null, getSheetId: () => name.length
+    getParent: () => null, getSheetId: () => name.length,
+    // оформление листа — на стенде без действия
+    setColumnWidth: () => sh, setColumnWidths: () => sh, setRowHeight: () => sh, hideColumns: () => sh, showColumns: () => sh, setTabColor: () => sh, autoResizeColumn: () => sh, setConditionalFormatRules: () => sh, getConditionalFormatRules: () => []
   });
   return sh;
 }
 
-function makeSpreadsheet() {
-  const sheets = {};
+function makeSpreadsheet(id, title) {
+  const sheets = {}; id = id || 'SS-TEST';
   const ss = {
-    getId: () => 'SS-TEST', getUrl: () => 'https://docs.google.com/spreadsheets/d/SS-TEST', getName: () => 'MON CHEF стенд',
+    getId: () => id, getUrl: () => 'https://docs.google.com/spreadsheets/d/' + id, getName: () => title || 'MON CHEF стенд',
     getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n)), deleteSheet: s => { delete sheets[s.name]; },
     getSheets: () => Object.values(sheets), sheets
   };
@@ -47,7 +49,7 @@ function makeSpreadsheet() {
 
 function boot(opts) {
   opts = opts || {};
-  const ss = makeSpreadsheet(), props = { SPREADSHEET_ID: 'SS-TEST', ENVIRONMENT: 'TEST' }, cache = new Map(), logs = [];
+  const ss = makeSpreadsheet(), books = new Map([['SS-TEST', ss]]), props = { SPREADSHEET_ID: 'SS-TEST', ENVIRONMENT: 'TEST' }, cache = new Map(), logs = [];
   let now = opts.now ? new Date(opts.now).getTime() : null;
   const RealDate = Date;
   class FakeDate extends RealDate { constructor(...a) { if (!a.length && now) super(now); else super(...a); } static now() { return now || RealDate.now(); } }
@@ -59,7 +61,8 @@ function boot(opts) {
     addMetaTag: () => o, setXFrameOptionsMode: () => o, setSandboxMode: () => o, setFaviconUrl: () => o, setWidth: () => o, setHeight: () => o, getBlob: () => blob(o.html, 'text/html') }; return o; };
   const ctx = {
     console, JSON, Math, Number, String, Object, Array, Boolean, RegExp, Error, TypeError, isNaN, isFinite, parseInt, parseFloat, Infinity, NaN, encodeURIComponent, decodeURIComponent, escape, unescape, Date: FakeDate,
-    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, flush: () => {} },
+    SpreadsheetApp: { openById: id => { if (books.has(String(id))) return books.get(String(id)); if (opts.strictBooks) throw new Error('Таблица ' + id + ' не найдена'); return ss; }, getActiveSpreadsheet: () => ss, flush: () => {},
+      create: name => { const id = 'SS-' + crypto.randomUUID().slice(0, 8).toUpperCase(), b = makeSpreadsheet(id, name); books.set(id, b); return b; } },
     PropertiesService: { getScriptProperties: () => propStore, getUserProperties: () => propStore, getDocumentProperties: () => propStore },
     CacheService: { getScriptCache: () => cacheStore, getUserCache: () => cacheStore },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {}, hasLock: () => true }), getUserLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {} }) },
@@ -84,9 +87,17 @@ function boot(opts) {
     HtmlService: { createHtmlOutputFromFile: f => htmlOut(fs.readFileSync(G + f + (f.endsWith('.html') ? '' : '.html'), 'utf8')), createHtmlOutput: h => htmlOut(h || ''), createTemplateFromFile: f => { const t = { evaluate: () => htmlOut(fs.readFileSync(G + f + '.html', 'utf8')) }; return t; }, XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' }, SandboxMode: {} }, ContentService: { createTextOutput: () => ({ setMimeType: () => ({}) }), MimeType: {} }
   };
   ctx.globalThis = ctx;
+  // встроенные функции в Apps Script не перечисляются (шлюз обходит Object.keys(this) и оборачивает только функции проекта)
+  ['console', 'JSON', 'Math', 'Number', 'String', 'Object', 'Array', 'Boolean', 'RegExp', 'Error', 'TypeError', 'isNaN', 'isFinite', 'parseInt', 'parseFloat',
+    'Infinity', 'NaN', 'encodeURIComponent', 'decodeURIComponent', 'escape', 'unescape', 'Date', 'globalThis'].forEach(k => {
+    if (k in ctx) Object.defineProperty(ctx, k, { value: ctx[k], enumerable: false, writable: true, configurable: true });
+  });
   vm.createContext(ctx);
-  const files = fs.readdirSync(G).filter(f => f.endsWith('.gs')).sort((a, b) => (a === 'Code.gs' ? -1 : b === 'Code.gs' ? 1 : a.localeCompare(b)));
+  // MC_ORDER=install — порядок, в котором установщик MonChefInstaller.gs кладёт файлы в проект (Code.gs, затем по кодам символов)
+  const files = fs.readdirSync(G).filter(f => f.endsWith('.gs')).sort(process.env.MC_ORDER === 'install'
+    ? (a, b) => (a === 'Code.gs' ? -1 : b === 'Code.gs' ? 1 : a < b ? -1 : a > b ? 1 : 0)
+    : (a, b) => (a === 'Code.gs' ? -1 : b === 'Code.gs' ? 1 : a.localeCompare(b)));
   files.forEach(f => vm.runInContext(fs.readFileSync(G + f, 'utf8'), ctx, { filename: f }));
-  return { ctx, ss, props, logs, setNow: t => { now = t ? new RealDate(t).getTime() : null; } };
+  return { ctx, ss, props, logs, books, addBook: (id, title) => { const b = makeSpreadsheet(id, title); books.set(id, b); return b; }, setNow: t => { now = t ? new RealDate(t).getTime() : null; } };
 }
 module.exports = { boot };

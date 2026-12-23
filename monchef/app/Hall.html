@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="ru"><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Зал и бронирование</title>
+<!-- MON CHEF V101 Restaurant Service — зал, столы, бронирование, предзаказ.
+     Собственность Слепцова Дениса Владимировича. Разработчик кода — Слепцов Денис Владимирович.
+     Все проверки (пересечения, вместимость, права) — на сервере; страница только показывает и отправляет. -->
+<style>
+:root{--wine:#6e1423;--wine2:#4a0c17;--gold:#b3893f;--bg:#f7f3f1;--card:#fff;--ink:#2a1a1d;--mut:#7d6b6e;--line:#eadfdc;--red:#a8231f;--red-bg:#f8e1df;--amber:#a86a12;--amber-bg:#fbefd9;--green:#2f7d4f;--green-bg:#e3f2e8;--blue:#2f5f9e;--blue-bg:#e2ecf8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}.bar>div{flex:1 1 130px;min-width:120px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button,.seg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit;min-height:40px}
+.tabs button.on,.seg button.on{background:var(--wine);color:#fff;border-color:var(--wine)}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.meta{color:var(--mut);font-size:13px}.nm{font-weight:650}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid #d9cfcc;border-radius:9px;font:inherit;background:#fff;min-height:40px}
+textarea{min-height:56px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media(max-width:640px){.grid{grid-template-columns:1fr 1fr}}
+.btn{border:0;border-radius:10px;padding:10px 14px;font:600 14px inherit;cursor:pointer;background:#efe6e3;color:var(--ink);min-height:42px}
+.btn.pri{background:var(--wine);color:#fff}.btn.bad{background:var(--red-bg);color:var(--red)}.btn.ok{background:var(--green-bg);color:var(--green)}.btn:disabled{opacity:.5;cursor:default}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap;background:#efe6e3}
+.st-NEW{background:var(--blue-bg);color:var(--blue)}.st-CONFIRMED{background:var(--green-bg);color:var(--green)}.st-WAITING{background:var(--amber-bg);color:var(--amber)}
+.st-ARRIVED,.st-SEATED{background:#f1e4c8;color:#7a5512}.st-CLOSED{background:#eee;color:#666}.st-CANCELLED,.st-NO_SHOW{background:var(--red-bg);color:var(--red)}
+.asg{font-size:11px;margin-top:2px;opacity:.8}.asg.me{font-weight:700;color:var(--gold)}.msg{margin:8px 0;font-size:14px}.msg.ok{color:var(--green)}.msg.err{color:var(--red)}
+.empty{color:var(--mut);text-align:center;padding:24px}
+/* схема зала */
+.plan{display:grid;gap:6px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;overflow-x:auto}
+.cell{min-height:56px}
+.tbl{border-radius:12px;border:2px solid transparent;padding:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;font-size:13px;text-align:center}
+.tbl b{font-size:17px}.tbl.round{border-radius:50%}.tbl.rect{border-radius:8px}
+.s-free{background:var(--green-bg);color:var(--green)}.s-order{background:var(--wine);color:#fff}.s-order.mine{box-shadow:0 0 0 3px var(--gold) inset}.s-soon{background:var(--amber-bg);color:var(--amber)}.s-booked{background:var(--blue-bg);color:var(--blue)}.s-seated{background:#f1e4c8;color:#7a5512}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin:8px 0}.legend span{display:inline-flex;align-items:center;gap:4px}.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+/* календарь */
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.month .d{background:#fff;border:1px solid var(--line);border-radius:8px;min-height:58px;padding:4px;font-size:12px;cursor:pointer}
+.month .d.out{opacity:.4}.month .d.today{border-color:var(--wine)}.month .h{font-size:11px;color:var(--mut);text-align:center}
+.month .n{font-weight:700;color:var(--wine)}
+.bk{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;cursor:pointer}
+.bk .t{font-weight:700;min-width:96px}
+.week h3{font-size:14px;margin:12px 0 6px}
+/* окно */
+.ov{position:fixed;inset:0;background:rgba(30,10,14,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.ov.on{display:flex}@media(min-width:720px){.ov{align-items:center}}
+.sheet{background:var(--bg);width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+@media(min-width:720px){.sheet{border-radius:16px}}
+.sheet h2{margin:0 0 8px;font-size:19px}
+.tpick{display:flex;flex-wrap:wrap;gap:6px}.tpick label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 10px;color:var(--ink);font-size:14px;margin:0}
+.tpick label.busy{opacity:.55}.tpick input{width:auto;min-height:0}
+.items .it{display:grid;grid-template-columns:2fr .7fr .8fr .8fr .6fr auto;gap:6px;align-items:end;margin-bottom:6px}
+@media(max-width:640px){.items .it{grid-template-columns:1fr 1fr 1fr}}
+.items .it .nm{align-self:center}
+table.f{width:100%;border-collapse:collapse;font-size:14px}table.f td,table.f th{border-bottom:1px solid var(--line);padding:6px;text-align:left}table.f th{color:var(--mut);font-weight:600;font-size:12px}
+.hist div{border-left:3px solid var(--line);padding:2px 8px;margin:4px 0;font-size:13px}
+</style></head>
+<body><div class="wrap">
+<h1>Зал и бронирование</h1>
+<div class="sub">Схема зала, заказы столов, брони гостей и предзаказ. Нажмите на стол: открыть стол, заказ, бронь.</div>
+<div class="bar">
+  <div><label>Площадка</label><select id="site"></select></div>
+  <div><label>Дата</label><input type="date" id="date"></div>
+  <div><label>Время</label><input type="time" id="time" step="300"></div>
+</div>
+<div class="tabs" id="tabs"></div>
+<div id="msg"></div>
+<div id="view"></div>
+</div>
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+<script>
+var S = { tab: 'plan', mode: 'day', data: null, list: null, dishes: null, hall: '', pend: {}, pendSig: {} };
+function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function $(id) { return document.getElementById(id); }
+function pad(n) { return ('0' + n).slice(-2); }
+function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function ru(day) { return day ? day.split('-').reverse().join('.') : ''; }
+function addDays(day, n) { var p = day.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return iso(d); }
+function uuid() { return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+function note(t, ok) { $('msg').innerHTML = t ? '<div class="msg ' + (ok ? 'ok' : 'err') + '">' + esc(t) + '</div>' : ''; if (t && ok) setTimeout(function () { if ($('msg').textContent === t) note(''); }, 4000); }
+/** Вызов сервера. Ответ — {success, data | error}. */
+function call(fn, data, done, fail) {
+  google.script.run.withSuccessHandler(function (r) {
+    var x; try { x = typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { x = { success: false, error: { message: String(r) } }; }
+    if (x && x.success) done(x.data); else (fail || function (m) { note(m); })(x && x.error ? (x.error.message || x.error) : (x && x.message) || 'Ошибка');
+  }).withFailureHandler(function (e) { (fail || function (m) { note(m); })('Нет связи с сервером. Повторите — повтор не создаст дубль: ' + (e && e.message || e)); })[fn](JSON.stringify(data || {}));
+}
+/** Ключ повторяется только для того же запроса; изменённые параметры получают новый ключ. */
+function act(slot, fn, data, done, fail) {
+  data = data || {};
+  var sig = fn + '|' + JSON.stringify(data);
+  if (S.pend[slot] && S.pendSig[slot] !== sig) S.pend[slot] = uuid();
+  var k = S.pend[slot] || (S.pend[slot] = uuid()); S.pendSig[slot] = sig; data.idem = k;
+  call(fn, data, function (r) { delete S.pend[slot]; delete S.pendSig[slot]; done(r); }, function (m) { if (!/Нет связи/.test(m)) { delete S.pend[slot]; delete S.pendSig[slot]; } (fail || note)(m); });
+}
+var ST = { NEW: 'новое', CONFIRMED: 'подтверждено', WAITING: 'ожидание', ARRIVED: 'гость пришёл', SEATED: 'стол занят', CLOSED: 'закрыто', CANCELLED: 'отменено', NO_SHOW: 'не пришёл' };
+var NEXT = { NEW: ['CONFIRMED', 'WAITING', 'ARRIVED', 'SEATED', 'CANCELLED', 'NO_SHOW'], CONFIRMED: ['ARRIVED', 'SEATED', 'WAITING', 'CANCELLED', 'NO_SHOW'], WAITING: ['CONFIRMED', 'CANCELLED'], ARRIVED: ['SEATED', 'CANCELLED'], SEATED: ['CLOSED'] };
+var ACT_RU = { CONFIRMED: 'Подтвердить', WAITING: 'В лист ожидания', ARRIVED: 'Гость пришёл', SEATED: 'Стол занят', CLOSED: 'Закрыть', CANCELLED: 'Отменить бронь', NO_SHOW: 'Гость не пришёл' };
+function chip(st) { return '<span class="chip st-' + esc(st) + '">' + esc(ST[st] || st) + '</span>'; }
+
+/* ---------- загрузка ---------- */
+function load() {
+  call('rsHallData', { siteId: $('site').value, date: $('date').value, time: $('time').value }, function (d) {
+    S.data = d;
+    if (!$('site').options.length) $('site').innerHTML = d.sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
+    $('site').value = d.siteId;
+    if (!S.hall || !d.halls.some(function (h) { return h.id === S.hall; })) S.hall = (d.halls.filter(function (h) { return h.status === 'ACTIVE'; })[0] || {}).id || '';
+    tabs(); render();
+  });
+}
+function tabs() {
+  var t = [['plan', 'Зал']];
+  if (S.data && S.data.can.order) t.push(['mine', S.data.can.orderAll ? 'Заказы' : 'Мои заказы']);
+  t = t.concat([['book', 'Брони'], ['fc', 'Прогноз по предзаказам']]);
+  if (S.data && S.data.can.stopgo) t.push(['stop', 'Stop/Go']);
+  if (S.data && S.data.can.shift) t.push(['shift', 'Смена']);
+  if (S.data && S.data.can.manage) t.push(['setup', 'Настройка зала']);
+  $('tabs').innerHTML = t.map(function (x) { return '<button class="' + (S.tab === x[0] ? 'on' : '') + '" onclick="S.tab=\'' + x[0] + '\';tabs();render()">' + x[1] + '</button>'; }).join('');
+}
+function render() { ({ plan: rPlan, mine: rMine, book: rBook, fc: rFc, setup: rSetup, stop: rStopH, shift: rShift })[S.tab](); }
+/* смена: оплаты, журнал продаж, Z-отчёт, food cost, расхождения (этап 7) */
+var PM = { CASH: 'наличные', CARD: 'карта', OTHER: 'другое' };
+/* этап 9: смена из графика (V98) на схеме зала и закрепление столов за официантами */
+function shiftLine(d) {
+  var sh = d.shift; if (!sh) return '';
+  if (!sh.has) return d.can.orderAll ? '<div class="meta" style="margin-top:4px">График смен на ' + ru(d.date) + ' не заполнен — раздел «График смен».</div>' : '';
+  var g = function (k, nm) { var l = sh.list.filter(function (x) { return x.group === k; }); return l.length ? '<b>' + nm + ':</b> ' + l.map(function (x) { return esc(x.name.split(' ').slice(0, 2).join(' ')) + ' ' + esc(x.start) + '–' + esc(x.end) + (x.now ? '' : ' (не сейчас)'); }).join(', ') : ''; };
+  return '<div class="meta" style="margin-top:4px">На смене · ' + [g('hall', 'зал'), g('kitchen', 'кухня'), g('bar', 'бар')].filter(Boolean).join(' · ') + (sh.me ? '' : d.can.order && !d.can.orderAll ? ' · <span style="color:var(--red)">вас нет в графике на сегодня</span>' : '') + '</div>';
+}
+function rTasg() {
+  if (!$('tasg')) return;
+  call('rsShiftTables', { siteId: $('site').value, date: $('date').value }, function (r) {
+    S.tasg = r; if (!$('tasg')) return;
+    var tb = (S.data.tables || []).filter(function (t) { return t.status === 'ACTIVE'; }).sort(function (a, b) { return (a.hallId + ('000' + a.number).slice(-4)) < (b.hallId + ('000' + b.number).slice(-4)) ? -1 : 1; });
+    var h = '<div class="card"><div class="nm">Закрепление столов · ' + ru(r.date) + '</div><div class="meta">' + (r.schedule.has ? 'Официанты из графика смен на этот день.' : 'Графика смен на этот день нет — закрепить можно любого официанта. Заполните «График смен».') + '</div>';
+    if (!r.waiters.length) h += '<div class="meta">Официантов нет.</div>';
+    h += r.waiters.map(function (w) {
+      return '<div style="border-top:1px solid var(--line);padding:6px 0"><b>' + esc(w.name) + '</b>' + (w.start ? ' <span class="meta">смена ' + esc(w.start) + '–' + esc(w.end) + '</span>' : '') + '<div>' + tb.map(function (t) {
+        var a = r.assign[t.id], on = a && a.waiterId === w.id;
+        return '<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="ta_' + esc(w.id) + '" value="' + esc(t.id) + '"' + (on ? ' checked' : '') + (r.can.edit ? '' : ' disabled') + '> № ' + esc(t.number) + (a && !on ? ' <span class="meta">(' + esc(a.waiter.split(' ')[0]) + ')</span>' : '') + '</label>';
+      }).join('') + '</div>' + (r.can.edit ? '<button class="btn" onclick="tasgSave(\'' + esc(w.id) + '\')">Сохранить столы</button>' : '') + '</div>';
+    }).join('') + '</div>';
+    $('tasg').innerHTML = h;
+  }, function () {});
+}
+function tasgSave(wid) {
+  var ts = [].slice.call(document.querySelectorAll('.ta_' + wid)).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+  act('tasg-' + wid, 'rsShiftTablesSave', { siteId: $('site').value, date: $('date').value, waiterId: wid, tables: ts }, function (r) {
+    note('Столы ' + r.waiter + ': ' + (r.tables.join(', ') || 'нет') + (r.moved.length ? '. Переданы: ' + r.moved.map(function (m) { return '№ ' + m.table + ' от ' + m.from; }).join(', ') : ''), true); load(); rTasg();
+  }, note);
+}
+function rShift() {
+  $('view').innerHTML = '<div class="empty">Загрузка…</div>';
+  call('rsShiftReport', { siteId: $('site').value, date: $('date').value }, function (r) {
+    S.shift = r;
+    var h = '<div class="card"><div class="nm">Смена ' + ru(r.date) + '</div><div class="meta">' + esc(r.note) + '</div>' +
+      '<table class="f" style="margin-top:8px"><tr><td>Заказов открыто / закрыто / сейчас открыто</td><td>' + r.orders.opened + ' / ' + r.orders.closed + ' / ' + r.orders.open + '</td></tr>' +
+      '<tr><td>Оплачено по счетам (' + r.paid.bills + ')</td><td><b>' + money(r.paid.kop) + '</b> ' + Object.keys(r.paid.byMethod).map(function (k) { return '<span class="meta">' + PM[k] + ': ' + money(r.paid.byMethod[k]) + '</span>'; }).join(' · ') + '</td></tr>' +
+      (r.refunds.bills ? '<tr><td>Возвраты (' + r.refunds.bills + ')</td><td>−' + money(r.refunds.kop) + '</td></tr>' : '') +
+      '<tr><td>Проведено в журнал продаж из зала</td><td><b>' + money(r.journal.hallKop) + '</b> <span class="meta">всего в журнале за день: ' + money(r.journal.allKop) + '</span></td></tr>' +
+      '<tr><td>Z-отчёт кассы</td><td>' + (r.z ? money(Math.round(r.z.z * 100)) + ' — ' + (r.z.status === 'MATCH' ? '<span class="chip st-CONFIRMED">сходится</span>' : '<span class="chip st-CANCELLED">расхождение ' + r.z.diff + ' ₽</span>') : '<span class="meta">не загружен</span>') + '</td></tr>' +
+      (r.cost ? '<tr><td>Себестоимость проданного / произведённого / потери при отменах</td><td>' + money(r.cost.soldKop) + ' / ' + money(r.cost.producedKop) + ' / ' + money(r.cost.lossKop) + '</td></tr><tr><td>Food cost</td><td><b>' + (r.foodCostPct === null ? '—' : r.foodCostPct + ' %') + '</b></td></tr>' : '') +
+      '</table></div>';
+    h += r.issues.length ? '<div class="card"><div class="nm">Расхождения и что сделать</div>' + r.issues.map(function (x) { return '<div class="msg ' + (x.severity === 'info' ? '' : 'err') + '" style="margin:4px 0">' + esc(x.text) + '</div>'; }).join('') + '</div>' : '<div class="card msg ok">Расхождений нет</div>';
+    h += r.closed.length ? '<div class="card"><div class="nm">Закрытые заказы</div>' + r.closed.map(function (o) {
+      return '<div style="border-top:1px solid var(--line);padding:6px 0"><b>Стол № ' + esc(o.table) + '</b> · ' + esc(o.waiter) + o.bills.map(function (b) {
+        return '<div class="bk" style="cursor:default"><div>' + esc(b.name) + ' · ' + money(b.totalKop) + ' · ' + esc(PM[b.method] || '') + (b.status === 'REFUNDED' ? ' · <span class="chip st-CANCELLED">возврат</span>' : '') + '</div>' +
+          (r.can.refund && b.status === 'PAID' ? '<button class="btn bad" onclick="refund(\'' + b.id + '\')">Возврат по счёту</button>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div>' : '';
+    $('view').innerHTML = '<div id="tasg"></div>' + h; rTasg();
+  }, function (m) { $('view').innerHTML = '<div id="tasg"></div>'; note(m); rTasg(); });
+}
+function refund(id) {
+  var b = null; S.shift.closed.forEach(function (o) { o.bills.forEach(function (x) { if (x.id === id) b = x; }); });
+  var why = prompt('Возврат по счёту «' + b.name + '» на ' + money(b.totalKop) + ': в журнале продаж будет сторно, продукты на склад не возвращаются (блюда приготовлены). Деньги гостю возвращает касса. Причина:');
+  if (!why) return;
+  act('refund-' + id, 'rsBillRefund', { billId: id, version: b.version, reason: why }, function (r) { note('Возврат оформлен: ' + r.doc + ', ' + r.sum + ' ₽', true); rShift(); }, note);
+}
+/* Stop/Go для зала — просмотр; ставят и снимают кухня и бар (экран «Кухня и бар») */
+function rStopH() {
+  $('view').innerHTML = '<div class="empty">Загрузка…</div>';
+  call('rsStopList', {}, function (d) {
+    var ru = { STOP: 'STOP', LIMITED: 'ограничено', REVIEW: 'на проверке' };
+    $('view').innerHTML = d.current.length ? d.current.map(function (r) { return '<div class="card bk" style="cursor:default"><div><span class="nm">' + esc(r.name) + '</span><div class="meta">' + (r.dept === 'BAR' ? 'бар' : 'кухня') + ' · ' + esc(r.reason) + (r.comment ? ' · ' + esc(r.comment) : '') + ' · с ' + esc(r.since) + '</div></div><span class="chip ' + (r.status === 'LIMITED' ? 'st-WAITING' : 'st-CANCELLED') + '">' + esc(ru[r.status] || r.status) + (r.status === 'LIMITED' ? ': ' + r.left : '') + '</span></div>'; }).join('')
+      : '<div class="empty">Все блюда и напитки доступны</div>';
+  }, function (m) { $('view').innerHTML = ''; note(m); });
+}
+
+/* ---------- зал ---------- */
+function rPlan() {
+  var d = S.data, halls = d.halls.filter(function (h) { return h.status === 'ACTIVE'; });
+  if (!halls.length) { $('view').innerHTML = '<div class="empty">Залов пока нет.' + (d.can.manage ? ' Заведите зал и столы во вкладке «Настройка зала».' : ' Залы заводит администратор.') + '</div>'; return; }
+  var h = halls.filter(function (x) { return x.id === S.hall; })[0] || halls[0];
+  var tb = d.tables.filter(function (t) { return t.hallId === h.id && t.status === 'ACTIVE'; });
+  var html = '<div class="seg">' + halls.map(function (x) { return '<button class="' + (x.id === h.id ? 'on' : '') + '" onclick="S.hall=\'' + x.id + '\';render()">' + esc(x.name) + '</button>'; }).join('') +
+    (d.can.booking ? '<button onclick="openBk(null)">+ Новая бронь</button>' : '') + '</div>';
+  html += '<div class="legend"><span><i class="s-free"></i>свободен</span><span><i class="s-soon"></i>бронь в ближайшие 2 ч</span><span><i class="s-booked"></i>забронирован</span><span><i class="s-seated"></i>гости за столом</span><span><i class="s-order"></i>заказ (рамка — мой)</span></div>';
+  var cells = {}; tb.forEach(function (t) { cells[t.x + ':' + t.y] = t; });
+  html += '<div class="plan" style="grid-template-columns:repeat(' + h.width + ',minmax(56px,1fr))">';
+  for (var y = 0; y < h.height; y++) for (var x = 0; x < h.width; x++) {
+    var t = cells[x + ':' + y];
+    html += t ? '<div class="tbl ' + esc(t.shape) + ' s-' + t.state + (t.order && t.order.mine ? ' mine' : '') + '" onclick="tableCard(\'' + t.id + '\')"><b>' + esc(t.number) + '</b>' +
+      (t.order ? t.order.guests + ' гост. · ' + money(t.order.totalKop) + (t.order.ready ? '<br>готово: ' + t.order.ready : '') :
+       t.booking ? esc(t.booking.start) + ' · ' + t.booking.guests + ' гост.' : t.next ? 'с ' + esc(t.next.start) : t.seatsMax + ' мест') +
+      (t.assigned && !t.order ? '<div class="asg' + (t.assigned.mine ? ' me' : '') + '">' + esc(t.assigned.mine ? 'мой стол' : t.assigned.waiter.split(' ')[0]) + '</div>' : '') + '</div>' : '<div class="cell"></div>';
+  }
+  html += '</div><div class="meta" style="margin-top:6px">Состояние на ' + ru(d.date) + ' ' + esc(d.time) + '. Нажмите на стол, чтобы открыть заказ или бронь.</div>';
+  html += shiftLine(d);
+  $('view').innerHTML = '<div id="greq"></div>' + html;
+  if (d.can.order) guestReqs();
+}
+/* заявки гостей из меню по QR (этап 5): на кухню — только после решения официанта */
+function guestReqs() {
+  call('rsGuestRequests', { siteId: $('site').value }, function (l) {
+    S.greq = l; var b = $('greq'); if (!b) return;
+    b.innerHTML = l.length ? '<div class="card" style="border-color:var(--gold)"><div class="nm">Заявки гостей из меню: ' + l.length + '</div>' + l.map(function (r) {
+      return '<div class="bk" style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px;cursor:default"><div><b>Стол № ' + esc(r.table) + '</b> · ' + esc(r.at) + '<div class="meta">' +
+        r.items.map(function (x) { return esc(x.name) + ' × ' + x.qty + (x.comment ? ' (' + esc(x.comment) + ')' : ''); }).join(', ') + (r.comment ? ' · ' + esc(r.comment) : '') + '</div></div>' +
+        '<div class="acts" style="margin-top:0"><button class="btn ok" onclick="greqDo(\'' + r.id + '\',true)">Принять в заказ</button><button class="btn bad" onclick="greqDo(\'' + r.id + '\',false)">Отклонить</button></div></div>';
+    }).join('') + '<div class="meta" style="margin-top:6px">Принятые блюда попадают в заказ стола как «не отправлено» — отправьте их на кухню сами.</div></div>' : '';
+  }, function () {});
+}
+function greqDo(id, accept) {
+  var r = (S.greq || []).filter(function (x) { return x.id === id; })[0], d = { id: id, version: r.version, accept: accept };
+  if (!accept) { d.reason = prompt('Причина отказа (гость её не видит, она в истории):'); if (!d.reason) return; }
+  act('greq-' + id, 'rsGuestRequestDecide', d, function (x) { note(accept ? 'Заявка принята: ' + x.items + ' поз. в заказе стола' : 'Заявка отклонена', true); load(); if (accept) openOrder(x.orderId); }, note);
+}
+function tableCard(id) {
+  var t = S.data.tables.filter(function (x) { return x.id === id; })[0], d = S.data;
+  var bks = d.bookings.filter(function (b) { return b.tables.indexOf(id) >= 0 && ['CLOSED', 'CANCELLED', 'NO_SHOW'].indexOf(b.status) < 0; });
+  var h = '<h2>Стол № ' + esc(t.number) + '</h2><div class="meta">' + t.seatsMin + '–' + t.seatsMax + ' мест</div>';
+  if (t.order) h += '<div class="card"><div class="nm">Заказ открыт · официант ' + esc(t.order.waiter) + '</div><div class="meta">' + t.order.guests + ' гост. · ' + money(t.order.totalKop) +
+    ' · на кухне: ' + t.order.waiting + ' · готово: ' + t.order.ready + (t.order.draft ? ' · не отправлено: ' + t.order.draft : '') + '</div>' +
+    '<div class="acts"><button class="btn pri" onclick="openOrder(\'' + t.order.id + '\')">Открыть заказ</button></div></div>';
+  else if (d.can.order && d.date === iso(new Date())) {
+    var heldBk = bks.filter(function (b) { return ['NEW', 'CONFIRMED', 'ARRIVED', 'SEATED'].indexOf(b.status) >= 0; });
+    var mineBk = heldBk.filter(function (b) { return !b.orderId; });
+    if (heldBk.length && !mineBk.length) h += '<div class="card"><b>Стол удерживается действующей бронью.</b><div class="meta">Сначала откройте связанный заказ или завершите бронь. Создать заказ без брони нельзя.</div></div>';
+    else h += '<div class="card"><div class="nm">Открыть стол</div><div class="grid" style="margin-top:8px"><div><label>Гостей</label><input id="o_guests" type="number" min="1" value="' + (mineBk[0] ? mineBk[0].guests : 2) + '"></div>' +
+      '<div style="grid-column:span 2"><label>Бронь</label><select id="o_bk">' + (heldBk.length ? '' : '<option value="">без брони</option>') + mineBk.map(function (b, i) { return '<option value="' + b.id + '"' + (i === 0 ? ' selected' : '') + '>' + esc(b.start + ' ' + b.guest + ', ' + b.guests + ' гост.' + (b.preorderId ? ' · с предзаказом' : '')) + '</option>'; }).join('') + '</select></div>' +
+      (d.can.orderAll ? '<div style="grid-column:1/-1"><label>Официант</label><select id="o_waiter"><option value="">' + esc(t.assigned ? 'закреплённый: ' + t.assigned.waiter : 'я') + '</option>' +
+        ((d.shift && d.shift.list) || []).filter(function (x) { return x.group === 'hall'; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · смена ' + esc(x.start) + '–' + esc(x.end) + (x.now ? '' : ' (не сейчас)') + '</option>'; }).join('') + '</select></div>' : '') +
+      '<div style="grid-column:1/-1"><label>Комментарий</label><input id="o_comment"></div></div><div id="f_msg"></div>' +
+      '<div class="acts"><button class="btn pri" id="o_open" onclick="openTable(\'' + id + '\')">Открыть стол</button></div></div>';
+  }
+  h += bks.length ? bks.map(function (b) { return '<div class="card bk" onclick="openBkId(\'' + b.id + '\')"><div><span class="t">' + esc(b.start) + '–' + esc(b.end) + '</span> ' + esc(b.guest) + ', ' + b.guests + ' гост.</div>' + chip(b.status) + '</div>'; }).join('') : '<div class="empty">На ' + ru(d.date) + ' броней нет</div>';
+  h += '<div class="acts">' + (d.can.booking ? '<button class="btn pri" onclick="openBk(null,\'' + id + '\')">Забронировать этот стол</button>' : '') + '<button class="btn" onclick="closeOv()">Закрыть</button></div>';
+  openOv(h);
+}
+
+/* ---------- брони ---------- */
+function rBook() {
+  var day = $('date').value, from = day, to = day;
+  if (S.mode === 'week') { var p = day.split('-'), dd = new Date(+p[0], +p[1] - 1, +p[2]), wd = (dd.getDay() + 6) % 7; from = addDays(day, -wd); to = addDays(from, 6); }
+  if (S.mode === 'month') { from = day.slice(0, 8) + '01'; var p2 = from.split('-'); to = iso(new Date(+p2[0], +p2[1], 0)); }
+  var head = '<div class="seg">' + [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц']].map(function (m) { return '<button class="' + (S.mode === m[0] ? 'on' : '') + '" onclick="S.mode=\'' + m[0] + '\';rBook()">' + m[1] + '</button>'; }).join('') +
+    '<button onclick="shift(-1)">‹</button><button onclick="shift(1)">›</button>' + (S.data.can.booking ? '<button onclick="openBk(null)">+ Новая бронь</button>' : '') + '</div>';
+  $('view').innerHTML = head + '<div class="empty">Загрузка…</div>';
+  call('rsBookingList', { siteId: $('site').value, from: from, to: to }, function (r) {
+    S.list = r.bookings;
+    var body = '';
+    if (S.mode === 'month') body = month(from, to, r.bookings);
+    else {
+      var days = []; for (var x = from; x <= to; x = addDays(x, 1)) days.push(x);
+      body = days.map(function (dd) {
+        var l = r.bookings.filter(function (b) { return b.date === dd; });
+        return '<div class="week"><h3>' + ru(dd) + ' · ' + l.length + ' брон.</h3>' + (l.length ? l.map(bkRow).join('') : '<div class="meta">нет броней</div>') + '</div>';
+      }).join('');
+    }
+    $('view').innerHTML = head + '<div id="bqv"></div>' + body;
+    rBanq(from, to);
+  }, function (m) { $('view').innerHTML = head; note(m); });
+}
+/* банкеты раздела «Банкеты» в зале (этап 9): бронь столов, пересечения, ручная привязка */
+function rBanq(from, to) {
+  call('rsBanquetList', { from: from, to: to }, function (r) {
+    S.banq = r; if (!$('bqv')) return;
+    if (!r.banquets.length) { $('bqv').innerHTML = ''; return; }
+    $('bqv').innerHTML = '<div class="card"><div class="nm">Банкеты · ' + r.banquets.length + '</div><div class="meta">Из раздела «Банкеты». Банкет занимает столы зала — на эти часы столы не бронируются.</div>' + r.banquets.map(function (b) {
+      var bk = b.booking, h = '<div style="border-top:1px solid var(--line);padding:8px 0"><b>' + ru(b.date) + ' ' + esc(b.allDay ? 'весь день' : b.time || b.start) + '</b> · ' + esc(b.format) + ' · ' + b.guests + ' гост.' +
+        (b.place ? ' <span class="meta">место: ' + esc(b.place) + '</span>' : '');
+      h += bk ? '<div class="meta">Зал «' + esc(bk.hall) + '», стол ' + esc(bk.tableNumbers.join(', ')) + ' · ' + esc(bk.start) + '–' + esc(bk.end) + '</div>'
+        : '<div class="msg err" style="margin:4px 0">Не привязан к залу: столы не заняты' + (b.place ? ' («' + esc(b.place) + '» — нет такого зала)' : '') + '</div>';
+      if (b.conflicts.length) h += '<div class="msg err" style="margin:4px 0">Пересекается с бронями: ' + b.conflicts.map(function (c) { return esc(c.guest) + ' ' + esc(c.start) + '–' + esc(c.end) + ', стол ' + esc(c.tables.join(', ')); }).join('; ') + '. Перенесите брони или банкет.</div>';
+      if (r.can.link) h += '<button class="btn" onclick="bqLink(\'' + b.id + '\')">' + (bk ? 'Изменить столы' : 'Привязать к залу') + '</button>' + (bk ? ' <button class="btn" onclick="bqUnlink(\'' + b.id + '\')">Отвязать от зала</button>' : '');
+      return h + '</div>';
+    }).join('') + '</div>';
+  }, function () {});
+}
+var bqTables = function () { return ''; };
+function bqFind(id) { return (S.banq && S.banq.banquets || []).filter(function (x) { return x.id === id; })[0]; }
+function bqLink(id) {
+  var b = bqFind(id), bk = b.booking, hallId = bk ? bk.hallId : (b.suggestedHall || S.hall);
+  var halls = S.data.halls.filter(function (h) { return h.status === 'ACTIVE'; });
+  var tb = function (hid) { return S.data.tables.filter(function (t) { return t.hallId === hid && t.status === 'ACTIVE'; }).map(function (t) {
+    var on = bk ? bk.tables.indexOf(t.id) >= 0 : true; return '<label style="margin-right:10px"><input type="checkbox" class="bq_t" value="' + esc(t.id) + '"' + (on ? ' checked' : '') + '> № ' + esc(t.number) + '</label>'; }).join(''); };
+  openOv('<h2>Банкет в зале</h2><div class="meta">' + ru(b.date) + ' · ' + esc(b.format) + ' · ' + b.guests + ' гост. Дата, гости и отмена — в разделе «Банкеты».</div>' +
+    '<label>Зал</label><select id="bq_h" onchange="$(\'bq_ts\').innerHTML=bqTables(this.value)">' + halls.map(function (h) { return '<option value="' + esc(h.id) + '"' + (h.id === hallId ? ' selected' : '') + '>' + esc(h.name) + '</option>'; }).join('') + '</select>' +
+    '<label>Столы</label><div id="bq_ts">' + tb(hallId) + '</div>' +
+    '<div class="bar"><div><label>Начало</label><input type="time" id="bq_s" value="' + esc(bk ? bk.start : b.start) + '"></div><div><label>Длительность, мин</label><input type="number" id="bq_d" value="' + (b.duration || 300) + '"></div></div>' +
+    '<label><input type="checkbox" id="bq_f"> привязать, даже если пересекается с бронями</label><div id="bq_m"></div>' +
+    '<div class="bar"><button class="btn pri" id="bq_go">Сохранить</button><button class="btn" onclick="closeOv()">Закрыть</button></div>');
+  bqTables = tb;
+  $('bq_go').onclick = function () {
+    var ts = [].slice.call(document.querySelectorAll('.bq_t')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+    if (!ts.length) { $('bq_m').innerHTML = '<div class="msg err">Выберите столы</div>'; return; }
+    act('bq-' + id, 'rsBanquetLink', { eventId: id, tables: ts, start: $('bq_s').value, duration: $('bq_d').value, force: $('bq_f').checked }, function () { closeOv(); note('Банкет привязан к залу', true); rBook(); },
+      function (m) { $('bq_m').innerHTML = '<div class="msg err">' + esc(m) + '</div>'; });
+  };
+}
+function bqUnlink(id) {
+  if (!window.confirm('Отвязать банкет от зала? Столы освободятся для броней.')) return;
+  act('bqu-' + id, 'rsBanquetLink', { eventId: id, tables: [] }, function () { note('Банкет отвязан от зала', true); rBook(); });
+}
+function shift(n) { var d = $('date').value; if (S.mode === 'day') d = addDays(d, n); else if (S.mode === 'week') d = addDays(d, 7 * n); else { var p = d.split('-'); d = iso(new Date(+p[0], +p[1] - 1 + n, 1)); } $('date').value = d; rBook(); }
+function bkRow(b) {
+  return '<div class="card bk" onclick="openBkId(\'' + b.id + '\')"><div><span class="t">' + esc(b.start) + '–' + esc(b.end) + '</span> <span class="nm">' + esc(b.guest) + '</span>' + (b.eventId ? ' <span class="chip st-SEATED">банкет</span>' : '') +
+    '<div class="meta">' + b.guests + ' гост. · стол ' + esc((b.tableNumbers || []).join(', ') || '—') + (b.preorder ? ' · предзаказ: ' + esc(b.preorder.statusRu) : '') + (b.wishes ? ' · ' + esc(b.wishes) : '') + '</div></div>' + chip(b.status) + '</div>';
+}
+function month(from, to, list) {
+  var p = from.split('-'), first = new Date(+p[0], +p[1] - 1, 1), wd = (first.getDay() + 6) % 7, start = addDays(from, -wd), today = iso(new Date());
+  var h = '<div class="month">' + ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(function (x) { return '<div class="h">' + x + '</div>'; }).join('');
+  for (var i = 0; i < 42; i++) {
+    var dd = addDays(start, i), n = list.filter(function (b) { return b.date === dd && ['CANCELLED', 'NO_SHOW'].indexOf(b.status) < 0; });
+    h += '<div class="d' + (dd < from || dd > to ? ' out' : '') + (dd === today ? ' today' : '') + '" onclick="$(\'date\').value=\'' + dd + '\';S.mode=\'day\';rBook()"><div>' + (+dd.slice(8)) + '</div>' +
+      (n.length ? '<div class="n">' + n.length + ' брон.</div><div class="meta">' + n.reduce(function (s, b) { return s + b.guests; }, 0) + ' гост.</div>' : '') + '</div>';
+  }
+  return h + '</div>';
+}
+
+/* ---------- карточка брони ---------- */
+var F = null;   // форма: {b (бронь или null), items:[]}
+function openBkId(id) {
+  var b = (S.list || []).concat(S.data.bookings).filter(function (x) { return x.id === id; })[0];
+  if (b && !b.preorder && b.preorderId) {   // со схемы зала: свежие данные брони с предзаказом
+    call('rsBookingList', { siteId: $('site').value, from: b.date, to: b.date }, function (r) { var x = r.bookings.filter(function (y) { return y.id === id; })[0] || b; openBk(x); });
+  } else openBk(b);
+}
+function openBk(b, tableId) {
+  F = { b: b, items: b && b.preorder ? JSON.parse(JSON.stringify(b.preorder.items)) : [], tables: b ? b.tables.slice() : (tableId ? [tableId] : []) };
+  var ro = b && ['CLOSED', 'CANCELLED', 'NO_SHOW'].indexOf(b.status) >= 0, can = S.data.can.booking && !ro;
+  var v = function (k, dflt) { return esc(b ? b[k] : dflt); };
+  var h = '<h2>' + (b ? 'Бронь · ' + esc(b.guest) + ' ' + chip(b.status) : 'Новая бронь') + '</h2>' + (b && b.reason ? '<div class="meta">Причина: ' + esc(b.reason) + '</div>' : '');
+  h += '<div class="grid">' +
+    '<div><label>Гость</label><input id="f_guest" value="' + v('guest', '') + '"' + (can ? '' : ' disabled') + '></div>' +
+    '<div><label>Телефон</label><input id="f_phone" inputmode="tel" value="' + v('phone', '') + '"' + (can ? '' : ' disabled') + '></div>' +
+    '<div><label>Гостей</label><input id="f_guests" type="number" min="1" value="' + v('guests', 2) + '"' + (can ? '' : ' disabled') + ' onchange="avail()"></div>' +
+    '<div><label>Дата</label><input id="f_date" type="date" value="' + v('date', $('date').value) + '"' + (can ? '' : ' disabled') + ' onchange="avail()"></div>' +
+    '<div><label>Начало</label><input id="f_start" type="time" step="300" value="' + v('start', '19:00') + '"' + (can ? '' : ' disabled') + ' onchange="avail()"></div>' +
+    '<div><label>Продолжительность</label><select id="f_dur"' + (can ? '' : ' disabled') + ' onchange="avail()">' + [60, 90, 120, 150, 180, 240, 300, 360].map(function (m) { return '<option value="' + m + '"' + ((b ? b.duration : 120) === m ? ' selected' : '') + '>' + (m / 60) + ' ч</option>'; }).join('') +
+    (b && [60, 90, 120, 150, 180, 240, 300, 360].indexOf(b.duration) < 0 ? '<option selected value="' + b.duration + '">' + b.duration + ' мин</option>' : '') + '</select></div>' +
+    '</div><label style="margin-top:10px">Столы</label><div class="tpick" id="f_tables"><span class="meta">…</span></div>' +
+    '<div class="grid" style="margin-top:10px"><div style="grid-column:span 2"><label>Пожелания гостя</label><input id="f_wishes" value="' + v('wishes', '') + '"' + (can ? '' : ' disabled') + '></div>' +
+    '<div><label>Менеджер</label><input id="f_manager" value="' + v('manager', '') + '" placeholder="вы"' + (can ? '' : ' disabled') + '></div>' +
+    '<div style="grid-column:1/-1"><label>Комментарий</label><input id="f_comment" value="' + v('comment', '') + '"' + (can ? '' : ' disabled') + '></div></div>';
+  if (!b && can) h += '<div style="margin-top:10px"><label>Статус</label><select id="f_status"><option value="NEW">Новое</option><option value="CONFIRMED">Подтверждено</option><option value="WAITING">Лист ожидания (без стола)</option></select></div>';
+  h += '<h3 style="margin:14px 0 6px">Предзаказ' + (b && b.preorder ? ' · ' + esc(b.preorder.statusRu) : '') + '</h3><div class="meta">Не продажа: склад не списывается. Блюда — из каталога MON CHEF.</div><div class="items" id="f_items"></div>';
+  var poLocked = b && b.preorder && b.preorder.status === 'CONVERTED';
+  if (can && !poLocked && (!b || b.status !== 'SEATED')) h += '<div class="grid"><div style="grid-column:span 2"><input id="f_dq" placeholder="Найти блюдо или напиток" oninput="dishSearch()"></div></div><div id="f_dl"></div>';
+  h += '<div id="f_msg"></div><div class="acts">';
+  if (can) h += '<button class="btn pri" id="f_save" onclick="saveBk()">' + (b ? 'Сохранить изменения' : 'Забронировать') + '</button>';
+  if (can && b && !poLocked && b.status !== 'SEATED') h += '<button class="btn" onclick="savePo(false)">Сохранить предзаказ</button><button class="btn ok" onclick="savePo(true)">Подтвердить предзаказ</button>';
+  if (b && S.data.can.booking) (NEXT[b.status] || []).forEach(function (st) { h += '<button class="btn' + (st === 'CANCELLED' || st === 'NO_SHOW' ? ' bad' : '') + '" onclick="setSt(\'' + st + '\')">' + ACT_RU[st] + '</button>'; });
+  if (b && S.data.can.booking) h += '<button class="btn" onclick="hist()">История</button>';
+  h += '<button class="btn" onclick="closeOv()">Закрыть</button></div><div class="hist" id="f_hist"></div>';
+  openOv(h); items(); avail();
+  if (!S.dishes && can) call('rsDishCatalog', {}, function (d) { S.dishes = d; });
+}
+function avail() {
+  var box = $('f_tables'); if (!box) return;
+  var ro = !S.data.can.booking || (F.b && ['CLOSED', 'CANCELLED', 'NO_SHOW', 'SEATED'].indexOf(F.b.status) >= 0);
+  call('rsBookingAvailability', { siteId: $('site').value, date: $('f_date').value, start: $('f_start').value, duration: $('f_dur').value, excludeId: F.b ? F.b.id : '' }, function (list) {
+    if (!list.length) { box.innerHTML = '<span class="meta">Столов нет — заведите их в «Настройке зала»</span>'; return; }
+    box.innerHTML = list.map(function (t) {
+      var on = F.tables.indexOf(t.id) >= 0;
+      return '<label class="' + (t.free ? '' : 'busy') + '" title="' + esc(t.busy.join('; ')) + '"><input type="checkbox" ' + (on ? 'checked ' : '') + (ro ? 'disabled ' : '') + 'onchange="pickT(\'' + t.id + '\',this.checked)">' +
+        esc(t.hall) + ' · № ' + esc(t.number) + ' (' + t.seatsMax + ')' + (t.free ? '' : ' — занят ' + esc(t.busy[0])) + '</label>';
+    }).join('');
+  }, function (m) { box.innerHTML = '<span class="meta">' + esc(m) + '</span>'; });
+}
+function pickT(id, on) { var i = F.tables.indexOf(id); if (on && i < 0) F.tables.push(id); if (!on && i >= 0) F.tables.splice(i, 1); }
+function dishSearch() {
+  var q = $('f_dq').value.trim().toLowerCase(), l = $('f_dl');
+  if (!S.dishes) { l.innerHTML = '<div class="meta">Каталог загружается…</div>'; return; }
+  if (q.length < 2) { l.innerHTML = ''; return; }
+  var m = S.dishes.filter(function (d) { return d.name.toLowerCase().indexOf(q) >= 0 || d.category.toLowerCase().indexOf(q) >= 0; }).slice(0, 12);
+  l.innerHTML = m.map(function (d) { return '<div class="card bk" onclick="addItem(\'' + esc(d.code) + '\')"><div><span class="nm">' + esc(d.name) + '</span><div class="meta">' + esc(d.category) + (d.yield ? ' · ' + d.yield + ' ' + esc(d.yunit) : '') + ' · ' + (d.dept === 'BAR' ? 'бар' : 'кухня') + '</div></div><span class="chip">добавить</span></div>'; }).join('') || '<div class="meta">Не найдено</div>';
+}
+function addItem(code) { var d = S.dishes.filter(function (x) { return x.code === code; })[0]; F.items.push({ code: code, name: d.name, qty: 1, unit: 'порц', amount: d.yield || null, amountUnit: d.yunit || '', course: null, comment: '' }); $('f_dq').value = ''; $('f_dl').innerHTML = ''; items(); }
+function items() {
+  var box = $('f_items'), ed = !!$('f_dq');
+  if (!F.items.length) { box.innerHTML = '<div class="meta">Позиций нет</div>'; return; }
+  box.innerHTML = F.items.map(function (it, i) {
+    if (!ed) return '<div class="meta">• ' + esc(it.name) + ' — ' + it.qty + ' ' + esc(it.unit) + (it.amount ? ' по ' + it.amount + ' ' + esc(it.amountUnit) : '') + (it.course ? ', курс ' + it.course : '') + (it.comment ? ' — ' + esc(it.comment) : '') + '</div>';
+    var u = ['порц', 'шт', 'г', 'мл'].map(function (x) { return '<option' + (it.unit === x ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+    return '<div class="it"><div class="nm">' + esc(it.name) + '</div>' +
+      '<div><label>Кол-во</label><input type="number" min="1" value="' + esc(it.qty) + '" onchange="F.items[' + i + '].qty=this.value"></div>' +
+      '<div><label>Ед.</label><select onchange="F.items[' + i + '].unit=this.value">' + u + '</select></div>' +
+      '<div><label>Вес/объём, ' + esc(it.amountUnit || '') + '</label><input type="number" value="' + esc(it.amount || '') + '" onchange="F.items[' + i + '].amount=this.value"></div>' +
+      '<div><label>Курс</label><input type="number" min="1" max="9" value="' + esc(it.course || '') + '" onchange="F.items[' + i + '].course=this.value"></div>' +
+      '<button class="btn bad" onclick="F.items.splice(' + i + ',1);items()">✕</button>' +
+      '<div style="grid-column:1/-1"><input placeholder="Комментарий к позиции" value="' + esc(it.comment || '') + '" onchange="F.items[' + i + '].comment=this.value"></div></div>';
+  }).join('');
+}
+function fmsg(t, ok) { $('f_msg').innerHTML = '<div class="msg ' + (ok ? 'ok' : 'err') + '">' + esc(t) + '</div>'; }
+function form() {
+  return { siteId: $('site').value, guest: $('f_guest').value, phone: $('f_phone').value, guests: $('f_guests').value, date: $('f_date').value, start: $('f_start').value,
+    duration: $('f_dur').value, tables: F.tables.slice(), wishes: $('f_wishes').value, manager: $('f_manager').value, comment: $('f_comment').value };
+}
+function saveBk() {
+  var d = form(), btn = $('f_save'); btn.disabled = true;
+  var done = function (r) { btn.disabled = false; note(F.b ? 'Бронь изменена' : 'Бронь создана', true); closeOv(); refresh(); };
+  var fail = function (m) { btn.disabled = false; fmsg(m); };
+  if (!F.b) { d.status = $('f_status').value; if (F.items.length) d.preorder = { items: F.items }; act('bk-new', 'rsBookingCreate', d, done, fail); }
+  else { d.id = F.b.id; d.version = F.b.version; act('bk-upd-' + F.b.id, 'rsBookingUpdate', d, done, fail); }
+}
+function savePo(confirm) {
+  if (confirm && !window.confirm('Подтвердить предзаказ? Он попадёт в прогноз потребности кухни и бара. Склад не списывается.')) return;
+  act('po-' + F.b.id + (confirm ? '-c' : ''), 'rsPreorderSave', { bookingId: F.b.id, version: F.b.preorder ? F.b.preorder.version : '', items: F.items, confirm: confirm },
+    function () { note(confirm ? 'Предзаказ подтверждён' : 'Предзаказ сохранён', true); closeOv(); refresh(); }, fmsg);
+}
+function setSt(st) {
+  var reason = '';
+  if (st === 'CANCELLED' || st === 'NO_SHOW') {
+    reason = window.prompt((st === 'CANCELLED' ? 'Отмена брони освободит столы и отменит предзаказ. ' : 'Отметка «не пришёл» освободит столы и отменит предзаказ. ') + 'Укажите причину:');
+    if (!reason) return;
+  } else if (!window.confirm(ACT_RU[st] + '?')) return;
+  act('st-' + F.b.id + '-' + st, 'rsBookingStatus', { id: F.b.id, version: F.b.version, status: st, reason: reason }, function () { note('Статус: ' + ST[st], true); closeOv(); refresh(); }, fmsg);
+}
+function hist() {
+  call('rsBookingHistory', { id: F.b.id }, function (l) {
+    $('f_hist').innerHTML = '<h3>История</h3>' + l.map(function (e) { return '<div><b>' + esc(e.at) + '</b> · ' + esc(e.event) + ' · ' + esc(e.who) + (e.after ? '<div class="meta">' + esc(JSON.stringify(e.after)).slice(0, 300) + '</div>' : '') + '</div>'; }).join('');
+  }, fmsg);
+}
+function refresh() { load(); if (S.tab === 'book') rBook(); }
+function openOv(h) { S.ordShown = false; $('sheet').innerHTML = h; $('ov').classList.add('on'); }
+function closeOv() { $('ov').classList.remove('on'); }
+$('ov').addEventListener('click', function (e) { if (e.target === $('ov')) closeOv(); });
+
+/* ---------- прогноз ---------- */
+function rFc() {
+  var from = $('date').value, to = addDays(from, 6);
+  $('view').innerHTML = '<div class="empty">Загрузка…</div>';
+  call('rsPreorderForecast', { siteId: $('site').value, from: from, to: to }, function (r) {
+    var h = '<div class="card"><div class="nm">' + ru(r.from) + ' — ' + ru(r.to) + ': броней с подтверждённым предзаказом — ' + r.bookings + '</div><div class="meta">' + esc(r.note) + '</div></div>';
+    h += r.rows.length ? '<div class="card"><table class="f"><tr><th>Дата</th><th>Где готовят</th><th>Блюдо</th><th>Кол-во</th><th>Вес/объём</th></tr>' + r.rows.map(function (x) {
+      return '<tr><td>' + ru(x.date) + '</td><td>' + (x.dept === 'BAR' ? 'бар' : 'кухня') + '</td><td>' + esc(x.name) + '</td><td>' + x.qty + ' ' + esc(x.unit) + '</td><td>' + (x.amount ? x.amount + ' ' + esc(x.amountUnit) : '—') + '</td></tr>';
+    }).join('') + '</table></div>' : '<div class="empty">Подтверждённых предзаказов на неделю нет</div>';
+    if (r.ingredients && r.ingredients.length) h += '<div class="card"><div class="nm">Сырьё по ТТК</div><table class="f"><tr><th>Где</th><th>Продукт</th><th>Количество</th></tr>' + r.ingredients.map(function (x) {
+      return '<tr><td>' + (x.dept === 'BAR' ? 'бар' : 'кухня') + '</td><td>' + esc(x.product) + '</td><td>' + x.qty + ' ' + esc(x.unit) + '</td></tr>'; }).join('') + '</table></div>';
+    $('view').innerHTML = h;
+  }, function (m) { $('view').innerHTML = ''; note(m); });
+}
+
+/* ---------- настройка зала ---------- */
+function rSetup() {
+  var d = S.data, h = '<div class="acts" style="margin-top:0"><button class="btn pri" onclick="hallForm(null)">+ Зал</button>' + (S.hall ? '<button class="btn" onclick="tableForm(null)">+ Стол в выбранный зал</button>' : '') + '</div>';
+  h += d.halls.map(function (x) {
+    var tb = d.tables.filter(function (t) { return t.hallId === x.id; });
+    return '<div class="card"><div class="bk" onclick="S.hall=\'' + x.id + '\';rSetup()"><div><span class="nm">' + esc(x.name) + '</span> ' + (x.status === 'ARCHIVED' ? '<span class="chip">в архиве</span>' : '') +
+      (S.hall === x.id ? ' <span class="chip st-CONFIRMED">выбран</span>' : '') + '<div class="meta">сетка ' + x.width + ' × ' + x.height + ' · столов: ' + tb.filter(function (t) { return t.status === 'ACTIVE'; }).length + '</div></div>' +
+      '<button class="btn" onclick="event.stopPropagation();hallForm(\'' + x.id + '\')">Изменить</button></div>' +
+      (S.hall === x.id ? '<table class="f" style="margin-top:8px"><tr><th>№</th><th>Мест</th><th>Место</th><th>Объединяется с</th><th></th></tr>' + tb.map(function (t) {
+        return '<tr><td>' + esc(t.number) + (t.status === 'ARCHIVED' ? ' (архив)' : '') + '</td><td>' + t.seatsMin + '–' + t.seatsMax + '</td><td>' + (t.x + 1) + ', ' + (t.y + 1) + '</td><td>' +
+          esc(t.combine.map(function (c) { var o = d.tables.filter(function (z) { return z.id === c; })[0]; return o ? o.number : '?'; }).join(', ') || '—') + '</td><td><button class="btn" onclick="tableForm(\'' + t.id + '\')">Изменить</button></td></tr>';
+      }).join('') + '</table>' : '') + '</div>';
+  }).join('') || '<div class="empty">Залов нет</div>';
+  $('view').innerHTML = h;
+}
+function hallForm(id) {
+  var x = id ? S.data.halls.filter(function (h) { return h.id === id; })[0] : null;
+  openOv('<h2>' + (x ? 'Зал · ' + esc(x.name) : 'Новый зал') + '</h2><div class="grid"><div style="grid-column:span 2"><label>Название</label><input id="h_name" value="' + esc(x ? x.name : '') + '"></div>' +
+    '<div><label>Порядок</label><input id="h_order" type="number" value="' + (x ? x.order : 0) + '"></div><div><label>Ширина сетки</label><input id="h_w" type="number" min="4" max="40" value="' + (x ? x.width : 12) + '"></div>' +
+    '<div><label>Высота сетки</label><input id="h_h" type="number" min="4" max="40" value="' + (x ? x.height : 8) + '"></div>' +
+    (x ? '<div><label>Состояние</label><select id="h_st"><option value="ACTIVE">действует</option><option value="ARCHIVED"' + (x.status === 'ARCHIVED' ? ' selected' : '') + '>в архиве</option></select></div>' : '') +
+    '</div><div id="f_msg"></div><div class="acts"><button class="btn pri" onclick="saveHall(\'' + (id || '') + '\')">Сохранить</button><button class="btn" onclick="closeOv()">Отмена</button></div>');
+}
+function saveHall(id) {
+  var x = id ? S.data.halls.filter(function (h) { return h.id === id; })[0] : null;
+  act('hall-' + (id || 'new'), 'rsHallSave', { id: id || '', version: x ? x.version : '', siteId: $('site').value, name: $('h_name').value, order: $('h_order').value, width: $('h_w').value, height: $('h_h').value, status: $('h_st') ? $('h_st').value : 'ACTIVE' },
+    function (r) { S.hall = r.id; closeOv(); note('Зал сохранён', true); load(); }, fmsg);
+}
+function tableForm(id) {
+  var t = id ? S.data.tables.filter(function (z) { return z.id === id; })[0] : null, hallId = t ? t.hallId : S.hall;
+  var others = S.data.tables.filter(function (z) { return z.hallId === hallId && z.id !== id && z.status === 'ACTIVE'; });
+  openOv('<h2>' + (t ? 'Стол № ' + esc(t.number) : 'Новый стол') + '</h2><div class="grid">' +
+    '<div><label>Номер</label><input id="t_num" value="' + esc(t ? t.number : '') + '"></div><div><label>Мест минимум</label><input id="t_min" type="number" min="1" value="' + (t ? t.seatsMin : 1) + '"></div>' +
+    '<div><label>Мест максимум</label><input id="t_max" type="number" min="1" value="' + (t ? t.seatsMax : 4) + '"></div>' +
+    '<div><label>Колонка на схеме</label><input id="t_x" type="number" min="1" value="' + (t ? t.x + 1 : 1) + '"></div><div><label>Ряд на схеме</label><input id="t_y" type="number" min="1" value="' + (t ? t.y + 1 : 1) + '"></div>' +
+    '<div><label>Форма</label><select id="t_shape"><option value="square">квадратный</option><option value="round"' + (t && t.shape === 'round' ? ' selected' : '') + '>круглый</option><option value="rect"' + (t && t.shape === 'rect' ? ' selected' : '') + '>прямоугольный</option></select></div>' +
+    (t ? '<div><label>Состояние</label><select id="t_st"><option value="ACTIVE">действует</option><option value="ARCHIVED"' + (t.status === 'ARCHIVED' ? ' selected' : '') + '>в архиве</option></select></div>' : '') +
+    '</div><label style="margin-top:10px">Можно объединять с</label><div class="tpick">' + (others.map(function (o) { return '<label><input type="checkbox" class="t_c" value="' + o.id + '"' + (t && t.combine.indexOf(o.id) >= 0 ? ' checked' : '') + '>№ ' + esc(o.number) + '</label>'; }).join('') || '<span class="meta">других столов нет</span>') +
+    '</div><div id="f_msg"></div><div class="acts"><button class="btn pri" onclick="saveTable(\'' + (id || '') + '\',\'' + hallId + '\')">Сохранить</button><button class="btn" onclick="closeOv()">Отмена</button></div>');
+}
+function saveTable(id, hallId) {
+  var t = id ? S.data.tables.filter(function (z) { return z.id === id; })[0] : null;
+  var comb = [].slice.call(document.querySelectorAll('.t_c')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+  act('tbl-' + (id || 'new'), 'rsTableSave', { id: id || '', version: t ? t.version : '', hallId: hallId, number: $('t_num').value, seatsMin: $('t_min').value, seatsMax: $('t_max').value,
+    x: (+$('t_x').value || 1) - 1, y: (+$('t_y').value || 1) - 1, shape: $('t_shape').value, combine: comb, status: $('t_st') ? $('t_st').value : 'ACTIVE' },
+    function () { closeOv(); note('Стол сохранён', true); load(); }, fmsg);
+}
+
+/* ---------- блокнот официанта (этап 3) ---------- */
+function money(k) { if (k === null || k === undefined) return '—'; var r = (k / 100).toFixed(2).split('.'); return r[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (r[1] === '00' ? '' : ',' + r[1]) + ' ₽'; }
+var O = null, MENU = null, OV = 'items';   // открытый заказ, меню, вкладка заказа
+var IT_ST = { DRAFT: 'не отправлено', SENT: 'на кухне', WAIT_COURSE: 'ждёт курса', COOKING: 'готовится', READY: 'готово', SERVED: 'подано', CANCELLED: 'отменено', PROBLEM: 'проблема' };
+var REPL = null;   // позиция, которую заменяем (вкладка «+ Добавить блюдо» в режиме замены)
+function oServe(ids) { act('serve-' + ids.join(','), 'rsItemServe', { orderId: O.id, items: ids, itemIds: ids }, function (r) { reloadOrder('Подано: ' + r.served); }, fmsg); }
+function oReplace(id) { REPL = findIt(id); OV = 'add'; renderOrder(); }
+function openTable(tableId) {
+  var b = $('o_open'); b.disabled = true;
+  act('open-' + tableId, 'rsOrderOpen', { tableId: tableId, guests: $('o_guests').value, bookingId: $('o_bk').value, comment: $('o_comment').value, waiterId: $('o_waiter') ? $('o_waiter').value : '' }, function (r) {
+    b.disabled = false; note('Стол № ' + r.table + ' открыт' + (r.waiter ? ' · официант ' + r.waiter : '') + (r.fromPreorder ? ', из предзаказа: ' + r.fromPreorder + ' поз.' : '') + (r.skipped && r.skipped.length ? '. Не перенесено: ' + r.skipped.join('; ') : '') +
+      (r.warnings && r.warnings.length ? '. Внимание: ' + r.warnings.join('; ') : ''), !(r.warnings && r.warnings.length));
+    load(); openOrder(r.orderId);
+  }, function (m) { b.disabled = false; fmsg(m); });
+}
+function rMine() {
+  $('view').innerHTML = '<div class="empty">Загрузка…</div>';
+  call('rsOrderList', { siteId: $('site').value, all: S.data.can.orderAll }, function (l) {
+    $('view').innerHTML = l.length ? l.map(function (o) {
+      return '<div class="card bk" onclick="openOrder(\'' + o.id + '\')"><div><span class="t">Стол № ' + esc(o.table) + '</span> ' + o.guests + ' гост. · ' + esc(o.waiter) +
+        '<div class="meta">открыт ' + esc(o.openedAt) + ' · на кухне: ' + o.waiting + (o.draft ? ' · не отправлено: ' + o.draft : '') + '</div></div><div style="text-align:right"><div class="nm">' + money(o.totalKop) + '</div>' +
+        (o.ready ? '<span class="chip st-CONFIRMED">готово: ' + o.ready + '</span>' : '') + '</div></div>';
+    }).join('') : '<div class="empty">Открытых заказов нет. Откройте стол на схеме зала.</div>';
+  }, function (m) { $('view').innerHTML = ''; note(m); });
+}
+function openOrder(id) {
+  call('rsOrderGet', { id: id }, function (o) { O = o; renderOrder(); if (!MENU) call('rsMenuForOrder', {}, function (m) { MENU = m; }); }, note);
+}
+function reloadOrder(msg) { if (msg) note(msg, true); openOrder(O.id); load(); }
+function oAct(slot, fn, data, msg) { act(slot + '-' + O.id, fn, data, function () { reloadOrder(msg); }, function (m) { fmsg(m); }); }
+function renderOrder() {
+  if (OV !== 'add') REPL = null;
+  S.ordShown = true;
+  var o = O, h = '<h2>Стол № ' + esc(o.table) + ' · ' + o.guests + ' гост. <span class="chip">' + esc(o.statusRu) + '</span></h2>' +
+    '<div class="meta">Официант ' + esc(o.waiter) + ' · открыт ' + esc(o.openedAt) + (o.bookingId ? ' · по брони' : '') + (o.comment ? ' · ' + esc(o.comment) : '') + '</div>' +
+    '<div class="card" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center"><div class="nm">Сумма заказа</div><div class="nm" style="font-size:20px">' + money(o.totalKop) + '</div></div>' +
+    '<div class="seg">' + [['items', 'Позиции'], ['add', '+ Добавить блюдо'], ['bill', 'Счёт']].filter(function (x) { return x[0] !== 'add' || (o.can.edit && o.status === 'OPEN'); })
+      .map(function (x) { return '<button class="' + (OV === x[0] ? 'on' : '') + '" onclick="OV=\'' + x[0] + '\';renderOrder()">' + x[1] + '</button>'; }).join('') + '</div><div id="f_msg"></div>';
+  h += OV === 'items' ? oItems() : OV === 'add' ? oAdd() : oBill();
+  h += '<div class="acts"><button class="btn" onclick="closeOv()">Закрыть</button>' + (o.status === 'OPEN' && o.can.edit ? '<button class="btn" onclick="oClose()">Закрыть заказ</button>' : '') +
+    (o.status === 'OPEN' && o.can.all ? '<button class="btn bad" onclick="oCancel()">Отменить заказ</button>' : '') + '</div>';
+  openOv(h); S.ordShown = true;
+  if (OV === 'add') menuList();
+}
+function oItems() {
+  var o = O, live = o.items.filter(function (x) { return x.status !== 'CANCELLED'; }), draft = live.filter(function (x) { return x.status === 'DRAFT'; });
+  var h = '';
+  if (o.can.send && draft.length) h += '<div class="card"><div class="nm">Не отправлено: ' + draft.length + '</div><div class="acts"><button class="btn pri" onclick="oSend(\'all\')">Отправить на кухню</button>' +
+    '<button class="btn" onclick="oSend(\'all\',false)">Отправить все курсы сразу</button></div><div class="meta">«Отправить на кухню»: первый ждущий курс готовят сразу, следующие ждут вашей команды «Следующий курс».</div></div>';
+  var groups = [{ n: 0, name: 'Без курса (сразу)' }].concat(o.courses.map(function (c) { return { n: c.n, name: c.name, status: c.status }; }));
+  groups.forEach(function (g) {
+    var its = o.items.filter(function (x) { return x.course === g.n; }); if (!its.length) return;
+    var lv = its.filter(function (x) { return x.status !== 'CANCELLED'; });
+    h += '<div class="card"><div class="bk" style="cursor:default"><div class="nm">' + (g.n ? 'Курс ' + g.n + ' · ' + esc(g.name) : g.name) + '</div>' +
+      (g.n ? (g.status === 'FIRED' ? '<span class="chip st-CONFIRMED">готовят</span>' : '<span class="chip st-WAITING">ждёт команды</span>') : '') + '</div>';
+    if (g.n && o.can.send && o.status === 'OPEN') {
+      var hasDraft = lv.some(function (x) { return x.status === 'DRAFT'; }), hasWait = lv.some(function (x) { return x.status === 'WAIT_COURSE'; });
+      h += '<div class="acts" style="margin-top:6px">' + (hasDraft ? '<button class="btn" onclick="oSend(\'course\',null,' + g.n + ')">Отправить курс ' + g.n + '</button>' : '') +
+        (g.status !== 'FIRED' && hasWait ? '<button class="btn pri" onclick="oFire(' + g.n + ')">Следующий курс: ' + esc(g.name) + '</button>' : '') +
+        (g.status === 'FIRED' ? '<button class="btn" onclick="oHold(' + g.n + ')">Отложить курс</button>' : '') + '</div>';
+    }
+    var rdy = lv.filter(function (x) { return x.status === 'READY'; });
+    if (rdy.length > 1 && o.can.edit) h += '<div class="acts" style="margin-top:6px"><button class="btn ok" onclick="oServe([' + rdy.map(function (x) { return '\'' + x.id + '\''; }).join(',') + '])">Подано всё готовое (' + rdy.length + ')</button></div>';
+    h += its.map(itemRow).join('') + '</div>';
+  });
+  return h || '<div class="empty">Позиций нет. Нажмите «+ Добавить блюдо».</div>';
+}
+function itemRow(x) {
+  var o = O, cls = x.status === 'READY' ? 'st-CONFIRMED' : x.status === 'CANCELLED' ? 'st-CANCELLED' : x.status === 'DRAFT' ? 'st-NEW' : x.status === 'WAIT_COURSE' ? 'st-WAITING' : 'st-SEATED';
+  var amt = x.weighted ? (x.factAmount !== null ? x.factAmount + ' ' + esc(x.amountUnit) + ' (факт)' : x.planAmount + ' ' + esc(x.amountUnit) + ' (план)') : x.qty + ' ' + esc(x.unit);
+  var h = '<div style="border-top:1px solid var(--line);padding:8px 0"><div class="bk" style="cursor:default"><div><span class="nm">' + esc(x.name) + '</span> · ' + amt +
+    '<div class="meta">' + (x.guest ? 'гость ' + x.guest : 'общее') + ' · ' + (x.dept === 'BAR' ? 'бар' : 'кухня') + (x.modifiers.length ? ' · ' + esc(x.modifiers.join(', ')) : '') + (x.comment ? ' · ' + esc(x.comment) : '') +
+    (x.cancelReason && x.status === 'CANCELLED' ? ' · отмена: ' + esc(x.cancelReason) + (x.consumption && x.consumption.mode && x.consumption.mode !== 'NONE' ? ' (расход: ' + (x.consumption.mode === 'FULL' ? 'полностью' : 'частично') + ')' : '') : '') +
+    (x.sentAt ? ' · отправлено ' + esc(x.sentAt) : '') + (x.readyAt ? ' · готово ' + esc(x.readyAt) : '') + (x.servedAt ? ' · подано ' + esc(x.servedAt) : '') + '</div>' +
+    (x.problem && x.status === 'PROBLEM' ? '<div class="msg err" style="margin:4px 0">Кухня: ' + esc(x.problem) + '</div>' : '') + (x.cancelRequest && x.status !== 'CANCELLED' ? '<div class="meta">Запрошена отмена: ' + esc(x.cancelRequest) + '</div>' : '') + '</div>' +
+    '<div style="text-align:right"><div>' + money(x.factKop !== null ? x.factKop : x.planKop) + '</div><span class="chip ' + cls + '">' + esc(IT_ST[x.status] || x.status) + '</span></div></div>';
+  if (o.status === 'OPEN' && o.can.edit && x.status !== 'CANCELLED') {
+    h += '<div class="acts" style="margin-top:4px">';
+    if (x.weighted) h += '<button class="btn" onclick="oWeight(\'' + x.id + '\')">Фактический вес</button>';
+    h += '<button class="btn" onclick="oGuest(\'' + x.id + '\')">Гость</button>';
+    if (x.status === 'DRAFT') h += '<button class="btn" onclick="oReprice(\'' + x.id + '\')" title="взять цену меню на сегодня">Обновить цену</button>';
+    if (x.status === 'READY') h += '<button class="btn ok" onclick="oServe([\'' + x.id + '\'])">Подано</button>';
+    if (['SENT', 'WAIT_COURSE', 'PROBLEM'].indexOf(x.status) >= 0) h += '<button class="btn" onclick="oReplace(\'' + x.id + '\')">Заменить</button>';
+    if (['DRAFT', 'SENT', 'WAIT_COURSE', 'COOKING', 'READY', 'PROBLEM'].indexOf(x.status) >= 0 && !x.cancelRequest) h += '<button class="btn bad" onclick="oCancelItem(\'' + x.id + '\')">Отменить</button>';
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function findIt(id) { return O.items.filter(function (x) { return x.id === id; })[0]; }
+function oSend(mode, holdNext, course) {
+  if (!confirm(mode === 'course' ? 'Отправить курс ' + course + '? Кухня начнёт его готовить.' : 'Отправить неотправленные позиции на кухню и в бар?')) return;
+  var d = { orderId: O.id, mode: mode, course: course }; if (holdNext === false) d.holdNext = false;
+  act('send-' + O.id, 'rsOrderSend', d, function (r) { reloadOrder('Отправлено: ' + r.sent + ' (кухня ' + r.kitchen + ', бар ' + r.bar + ')' + (r.waiting ? ', ждут курса: ' + r.waiting : '')); }, fmsg);
+}
+function oFire(n) { if (confirm('Дать кухне команду готовить курс ' + n + '?')) oAct('fire' + n, 'rsCourseFire', { orderId: O.id, course: n }, 'Курс ' + n + ' — готовят'); }
+function oHold(n) { if (confirm('Отложить курс ' + n + '? Кухня его ещё не начала — задания снова будут ждать команды.')) oAct('hold' + n, 'rsCourseHold', { orderId: O.id, course: n }, 'Курс ' + n + ' отложен'); }
+function oWeight(id) { var x = findIt(id), a = prompt('Фактический вес «' + x.name + '», ' + x.amountUnit + ' (план ' + x.planAmount + '):', x.factAmount || ''); if (a) oAct('w-' + id, 'rsItemWeight', { itemId: id, version: x.version, amount: a.replace(',', '.') }, 'Вес внесён, сумма пересчитана'); }
+function oGuest(id) { var x = findIt(id), g = prompt('Номер гостя (1–' + O.guests + '), 0 — общее:', x.guest || 0); if (g !== null && g !== '') oAct('g-' + id, 'rsItemUpdate', { itemId: id, version: x.version, guest: g }, 'Гость изменён'); }
+function oReprice(id) { var x = findIt(id); oAct('rp-' + id, 'rsItemUpdate', { itemId: id, version: x.version, reprice: true }, 'Цена обновлена'); }
+function oCancelItem(id) {
+  var x = findIt(id), reason = '';
+  if (x.status !== 'DRAFT') { reason = prompt(['COOKING', 'READY', 'PROBLEM'].indexOf(x.status) >= 0 ? '«' + x.name + '» кухня уже приняла: отмену подтвердит кухня и укажет расход. Причина:' : '«' + x.name + '» уже на кухне (ещё не начата). Отмена снимет задание, расхода не будет. Причина:'); if (!reason) return; }
+  else if (!confirm('Убрать «' + x.name + '» из заказа?')) return;
+  act('c-' + id + '-' + O.id, 'rsItemCancel', { itemId: id, version: x.version, reason: reason }, function (r) { reloadOrder(r && r.requested ? 'Кухня уже готовит — запрос отмены отправлен кухне' : 'Позиция отменена'); }, fmsg);
+}
+function oClose() { if (confirm('Закрыть заказ? Все счета должны быть оплачены. Оплаты будут проведены в журнал продаж.')) act('close-' + O.id, 'rsOrderClose', { orderId: O.id, version: O.version }, function (r) { closeOv(); note('Заказ закрыт, в журнал продаж проведено строк: ' + r.sales, true); load(); }, fmsg); }
+function oCancel() { var r = prompt('Отменить заказ целиком? Возможно, только если ничего не ушло на кухню. Причина:'); if (r) oAct('cancel', 'rsOrderCancel', { orderId: O.id, version: O.version, reason: r }, 'Заказ отменён'); }
+
+/* добавление блюд */
+var ADDQ = '', ADDCAT = '';
+function oAdd() {
+  return (REPL ? '<div class="msg err">Замена для «' + esc(REPL.name) + '» — выберите блюдо. <a href="#" onclick="REPL=null;renderOrder();return false">Отменить замену</a></div>' : '') + '<div class="grid"><div style="grid-column:span 2"><input id="m_q" placeholder="Найти блюдо или напиток" value="' + esc(ADDQ) + '" oninput="ADDQ=this.value;menuList()"></div>' +
+    '<div><select id="m_g" title="гость"><option value="0">общее</option>' + O.guestsList.map(function (g) { return '<option value="' + g.n + '">гость ' + g.n + '</option>'; }).join('') + '</select></div>' +
+    '<div><select id="m_c" title="курс"><option value="0">без курса (сразу)</option>' + O.courses.map(function (c) { return '<option value="' + c.n + '">' + c.n + ' · ' + esc(c.name) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="seg" id="m_cats" style="margin-top:8px"></div><div id="m_list"></div>';
+}
+function menuList() {
+  var box = $('m_list'); if (!box) return;
+  if (!MENU) { box.innerHTML = '<div class="meta">Меню загружается…</div>'; setTimeout(menuList, 400); return; }
+  var cats = []; MENU.dishes.forEach(function (d) { if (cats.indexOf(d.category) < 0) cats.push(d.category); });
+  $('m_cats').innerHTML = ['<button class="' + (!ADDCAT ? 'on' : '') + '" onclick="ADDCAT=\'\';menuList()">Все</button>'].concat(cats.map(function (c) { return '<button class="' + (ADDCAT === c ? 'on' : '') + '" onclick="ADDCAT=\'' + esc(c) + '\';menuList()">' + esc(c || 'Без категории') + '</button>'; })).join('');
+  var q = ADDQ.trim().toLowerCase();
+  var l = MENU.dishes.filter(function (d) { return (!ADDCAT || d.category === ADDCAT) && (!q || d.name.toLowerCase().indexOf(q) >= 0); }).slice(0, 60);
+  box.innerHTML = l.map(function (d) {
+    var off = d.stop === 'STOP' || d.priceKop === null;
+    return '<div class="card bk" style="' + (off ? 'opacity:.55;cursor:default' : '') + '" ' + (off ? '' : 'onclick="addDish(\'' + esc(d.code) + '\')"') + '><div><span class="nm">' + esc(d.name) + '</span><div class="meta">' + esc(d.category) +
+      (d.yield ? ' · ' + d.yield + ' ' + esc(d.yunit) : '') + ' · ' + (d.dept === 'BAR' ? 'бар' : 'кухня') + (d.weighted ? ' · весовое' : '') + '</div></div><div style="text-align:right">' +
+      (d.priceKop !== null ? '<div class="nm">' + money(d.priceKop) + '</div><div class="meta">за ' + esc(d.priceFor) + '</div>' : '<span class="meta">нет цены</span>') +
+      (d.stop === 'STOP' ? '<span class="chip st-CANCELLED">STOP</span>' : d.stop === 'LIMITED' ? '<span class="chip st-WAITING">осталось ' + d.left + '</span>' : '') + '</div></div>';
+  }).join('') || '<div class="meta">Не найдено</div>';
+}
+function addDish(code) {
+  var d = MENU.dishes.filter(function (x) { return x.code === code; })[0], x = { code: code, guest: $('m_g').value, course: $('m_c').value };
+  if (REPL) {
+    var why = prompt('Заменить «' + REPL.name + '» на «' + d.name + '»? Что решил гость (запишется в историю):', 'гость согласен на замену'); if (!why) return;
+    var r0 = REPL; act('repl-' + r0.id, 'rsItemReplace', { itemId: r0.id, version: r0.version, code: code, reason: why }, function () { REPL = null; OV = 'items'; reloadOrder('Замена добавлена — отправьте её на кухню'); }, fmsg);
+    return;
+  }
+  if (d.weighted) { var a = prompt('«' + d.name + '» — весовое (' + money(d.priceKop) + ' за ' + d.priceFor + '). Вес или объём, ' + d.weightUnit + ':', d.yield || ''); if (!a) return; x.amount = a.replace(',', '.'); }
+  else { var q = prompt('«' + d.name + '» — количество:', '1'); if (!q) return; x.qty = q; }
+  var c = prompt('Комментарий или модификаторы через запятую (можно пусто):', ''); if (c === null) return;
+  if (c) { var parts = c.split(','); x.modifiers = parts.slice(1).map(function (s) { return s.trim(); }); x.comment = parts[0].trim(); }
+  act('add-' + O.id, 'rsItemAdd', { orderId: O.id, items: [x] }, function () { note('Добавлено: ' + d.name, true); openOrder(O.id); }, fmsg);
+}
+
+/* счёт */
+function oBill() {
+  var o = O, h = '<div class="meta">Внутренний счёт MON CHEF — не фискальный чек. Оплату подтверждают по кассе; сверка — с Z-отчётом смены.</div>';
+  var open = o.status === 'OPEN', anyPaid = (o.bills || []).some(function (b) { return b.status === 'PAID'; });
+  if (open && o.can.split && !anyPaid) h += '<div class="acts"><button class="btn" onclick="split(\'one\')">Один счёт</button><button class="btn" onclick="splitEq()">Поровну</button>' +
+    '<button class="btn" onclick="split(\'guests\')">Каждый за себя</button><button class="btn" onclick="manualSplit()">Разделить вручную</button></div>';
+  if (o.unallocated && o.unallocated.length) h += '<div class="card"><div class="nm">Не распределено по счетам</div>' + o.unallocated.map(function (u) { return '<div class="meta">• ' + esc(u.name) + ' — ' + u.rest.num + '/' + u.rest.den + '</div>'; }).join('') +
+    ((o.bills || []).some(function (b) { return b.status === 'OPEN'; }) && o.can.split ? '<div class="acts">' + o.bills.filter(function (b) { return b.status === 'OPEN'; }).map(function (b) { return '<button class="btn" onclick="assignRest(\'' + b.id + '\')">В «' + esc(b.name) + '»</button>'; }).join('') + '</div>' : '') + '</div>';
+  (o.bills || []).forEach(function (b) {
+    h += '<div class="card"><div class="bk" style="cursor:default"><div class="nm">' + esc(b.name) + '</div><span class="chip ' + (b.status === 'PAID' ? 'st-CONFIRMED' : 'st-NEW') + '">' + esc(b.statusRu) + '</span></div>' +
+      b.lines.map(function (l) { return '<div class="bk" style="cursor:default"><div>' + esc(l.name) + (l.num !== l.den ? ' · ' + l.num + '/' + l.den : '') + '</div><div>' + money(l.kop) + '</div></div>'; }).join('') +
+      '<div class="meta" style="margin-top:6px">Сумма ' + money(b.subtotalKop) + (b.discountKop ? ' · скидка −' + money(b.discountKop) + ' (' + esc(b.discountReason) + ')' : '') + (b.serviceKop ? ' · сбор +' + money(b.serviceKop) + ' (' + esc(b.serviceReason) + ')' : '') + '</div>' +
+      '<div class="bk" style="cursor:default;margin-top:4px"><div class="nm">Итого</div><div class="nm" style="font-size:18px">' + money(b.totalKop) + '</div></div>' +
+      (b.status === 'PAID' ? '<div class="meta">Оплачено: ' + esc({ CASH: 'наличные', CARD: 'карта', OTHER: 'другое' }[b.method] || b.method) + (b.receipt ? ', чек ' + esc(b.receipt) : '') + ' · ' + esc(b.confirmedBy) + ' ' + esc(b.confirmedAt) + '</div>' : '') +
+      (b.status === 'OPEN' && open ? '<div class="acts">' + (o.can.discount ? '<button class="btn" onclick="adjust(\'' + b.id + '\')">Скидка / сбор</button>' : '') + (o.can.pay ? '<button class="btn ok" onclick="pay(\'' + b.id + '\')">Оплата подтверждена</button>' : '') + '</div>' : '') + '</div>';
+  });
+  var openBills = (o.bills || []).filter(function (b) { return b.status === 'OPEN'; });
+  if (open && o.can.split && openBills.length > 1) h += '<div class="acts"><button class="btn" onclick="mergeAll()">Объединить неоплаченные счета</button></div>';
+  if (!(o.bills || []).length) h += '<div class="empty">Счёт ещё не сформирован — выберите вариант выше.</div>';
+  return h;
+}
+function split(mode, extra) { var d = { orderId: O.id, mode: mode }; for (var k in (extra || {})) d[k] = extra[k]; act('split-' + O.id, 'rsBillSplit', d, function () { OV = 'bill'; reloadOrder('Счёт сформирован'); }, fmsg); }
+function splitEq() { var n = prompt('На сколько частей поровну?', O.guests); if (n) split('equal', { parts: n }); }
+function assignRest(billId) { act('asg-' + billId, 'rsBillAssign', { orderId: O.id, billId: billId, items: O.unallocated.map(function (u) { return { itemId: u.itemId }; }) }, function () { reloadOrder('Добавлено в счёт'); }, fmsg); }
+function mergeAll() { if (confirm('Объединить все неоплаченные счета в один?')) act('merge-' + O.id, 'rsBillMerge', { orderId: O.id, billIds: O.bills.filter(function (b) { return b.status === 'OPEN'; }).map(function (b) { return b.id; }) }, function () { reloadOrder('Счета объединены'); }, fmsg); }
+function adjust(id) {
+  var b = O.bills.filter(function (x) { return x.id === id; })[0];
+  var dv = prompt('Скидка: «10%» или сумма «200». Пусто — без скидки.', b.discountType === 'PERCENT' ? b.discountValue + '%' : b.discountType === 'SUM' ? b.discountValue : ''); if (dv === null) return;
+  var dr = dv ? prompt('Причина скидки:', b.discountReason) : ''; if (dv && !dr) return;
+  var sv = prompt('Сервисный сбор: «10%» или сумма. Пусто — без сбора.', b.serviceType === 'PERCENT' ? b.serviceValue + '%' : b.serviceType === 'SUM' ? b.serviceValue : ''); if (sv === null) return;
+  var sr = sv ? prompt('Основание сбора:', b.serviceReason) : ''; if (sv && !sr) return;
+  var p = function (v) { v = String(v || '').trim().replace(',', '.'); return !v ? ['NONE', ''] : /%$/.test(v) ? ['PERCENT', v.slice(0, -1)] : ['SUM', v]; }, a = p(dv), c = p(sv);
+  act('adj-' + id, 'rsBillAdjust', { billId: id, version: b.version, discountType: a[0], discountValue: a[1], discountReason: dr, serviceType: c[0], serviceValue: c[1], serviceReason: sr }, function () { reloadOrder('Счёт пересчитан'); }, fmsg);
+}
+function pay(id) {
+  var b = O.bills.filter(function (x) { return x.id === id; })[0];
+  var m = prompt('Счёт «' + b.name + '» на ' + money(b.totalKop) + ' оплачен в кассе?\nСпособ: 1 — наличные, 2 — карта, 3 — другое', '2'); if (!m) return;
+  var method = { 1: 'CASH', 2: 'CARD', 3: 'OTHER' }[m.trim()]; if (!method) { fmsg('Способ: 1, 2 или 3'); return; }
+  var rc = method === 'CASH' ? (prompt('Номер чека (можно пусто):', '') || '') : prompt('Номер чека или операции:', ''); if (method !== 'CASH' && !rc) return;
+  act('pay-' + id, 'rsBillPay', { billId: id, version: b.version, method: method, receipt: rc, amountKop: b.totalKop }, function () { reloadOrder('Оплата подтверждена'); }, fmsg);
+}
+/* ручное разделение: у каждой позиции — части по счетам (1 и 1 — пополам; 2 и 1 — две трети и треть) */
+var MS = null;
+function manualSplit() {
+  var live = O.items.filter(function (x) { return x.status !== 'CANCELLED'; });
+  var n = Math.max(2, O.guests);
+  MS = { bills: [], w: {} };
+  for (var i = 1; i <= n; i++) MS.bills.push('Гость ' + i);
+  live.forEach(function (x) { MS.w[x.id] = MS.bills.map(function (_, i) { return x.guest === i + 1 ? 1 : 0; }); if (!x.guest) MS.w[x.id][0] = 1; });
+  drawMs();
+}
+function drawMs() {
+  var live = O.items.filter(function (x) { return x.status !== 'CANCELLED'; });
+  var h = '<h2>Разделить вручную</h2><div class="meta">У каждой позиции укажите части по счетам: 1 и 1 — пополам, 2 и 1 — две трети и треть (например, 3 бокала: 2 одному, 1 другому). Сумма делится без потери копеек.</div>' +
+    '<div class="acts"><button class="btn" onclick="MS.bills.push(\'Счёт \'+(MS.bills.length+1));for(var k in MS.w)MS.w[k].push(0);drawMs()">+ Счёт</button></div><div style="overflow-x:auto"><table class="f"><tr><th>Позиция</th>' +
+    MS.bills.map(function (b, i) { return '<th><input style="min-width:90px" value="' + esc(b) + '" onchange="MS.bills[' + i + ']=this.value"></th>'; }).join('') + '</tr>' +
+    live.map(function (x) { return '<tr><td>' + esc(x.name) + '<div class="meta">' + money(x.factKop !== null ? x.factKop : x.planKop) + (x.qty > 1 ? ' · ' + x.qty + ' ' + esc(x.unit) : '') + '</div></td>' +
+      MS.bills.map(function (_, i) { return '<td><input type="number" min="0" style="width:70px" value="' + (MS.w[x.id][i] || 0) + '" onchange="MS.w[\'' + x.id + '\'][' + i + ']=+this.value||0"></td>'; }).join('') + '</tr>'; }).join('') +
+    '</table></div><div id="f_msg"></div><div class="acts"><button class="btn pri" onclick="saveMs()">Разделить</button><button class="btn" onclick="renderOrder()">Назад</button></div>';
+  openOv(h);
+}
+function saveMs() {
+  var bills = MS.bills.map(function (name) { return { name: name, items: [] }; });
+  Object.keys(MS.w).forEach(function (id) { var w = MS.w[id], tot = w.reduce(function (a, b) { return a + b; }, 0); w.forEach(function (v, i) { if (v > 0) bills[i].items.push({ itemId: id, num: v, den: tot }); }); });
+  bills = bills.filter(function (b) { return b.items.length; });
+  act('split-' + O.id, 'rsBillSplit', { orderId: O.id, mode: 'manual', bills: bills }, function () { OV = 'bill'; reloadOrder('Счёт разделён'); }, fmsg);
+}
+
+/* ---------- старт ---------- */
+(function () {
+  var n = new Date(); $('date').value = iso(n); $('time').value = pad(n.getHours()) + ':' + pad(n.getMinutes());
+  ['site', 'date', 'time'].forEach(function (k) { $(k).addEventListener('change', function () { if (S.tab === 'book') rBook(); else if (S.tab === 'fc') rFc(); load(); }); });
+  load();
+  // обновление: раз в 15 с спрашиваем метку «данные изменились»; изменилось — обновляем схему или открытый заказ (не во время ввода)
+  setInterval(function () {
+    if (document.hidden) return;
+    call('rsGen', {}, function (g) {
+      if (!g.gen || g.gen === S.gen) return; var first = !S.gen; S.gen = g.gen; if (first) return;
+      var ovOn = $('ov').classList.contains('on');
+      if (ovOn && S.ordShown && O && OV !== 'add' && !document.activeElement.closest('.sheet input,.sheet select,.sheet textarea')) openOrder(O.id);
+      else if (!ovOn && (S.tab === 'plan' || S.tab === 'mine' || S.tab === 'stop')) { load(); if (S.tab !== 'plan') render(); }
+    }, function () {});
+  }, 15000);
+})();
+</script>
+</body></html>

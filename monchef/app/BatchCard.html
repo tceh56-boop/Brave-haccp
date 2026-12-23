@@ -438,7 +438,7 @@ function drawLogin() {
   document.getElementById('body').innerHTML = '<div class="card"><div class="nm">Вход</div><div class="meta">Карточка партии открывается после входа сотрудника.</div><div class="grid" style="margin-top:8px"><div><label>ПИН</label><input id="pin" type="password" inputmode="numeric" onkeydown="if(event.key===\'Enter\')login()"></div></div><div class="acts"><button class="btn pri" onclick="login()">Войти</button></div></div>';
 }
 function login() {
-  call('loginWithPin', [v('pin')]).then(function (r) { var t = r && (r.token || (r.data && r.data.token)); if (!t) return msg('Неверный ПИН'); TOKEN = t; try { localStorage.setItem('mc_token', t); } catch (e) {} boot(); }, function () { msg('Нет связи'); });
+  call('loginWithPin', [v('pin'), '', (function () { try { return localStorage.getItem('mc_tenant') || ''; } catch (e) { return ''; } })()]).then(function (r) { var t = r && (r.token || (r.data && r.data.token)); if (!t) return msg('Неверный ПИН'); TOKEN = t; try { localStorage.setItem('mc_token', t); } catch (e) {} boot(); }, function () { msg('Нет связи'); });
 }
 function view(t) {
   VIEW = t; tabs([['card', 'Партия'], ['exp', 'Сроки'], ['loc', 'Места хранения']], VIEW, 'view'); document.getElementById('msg').textContent = '';

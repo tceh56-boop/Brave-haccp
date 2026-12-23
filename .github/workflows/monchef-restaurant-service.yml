@@ -1,0 +1,51 @@
+name: monchef-restaurant-service
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'monchef/app/**'
+      - 'monchef/tools/**'
+      - '.github/workflows/monchef-restaurant-service.yml'
+  pull_request:
+    paths:
+      - 'monchef/app/**'
+      - 'monchef/tools/**'
+      - '.github/workflows/monchef-restaurant-service.yml'
+permissions:
+  contents: read
+jobs:
+  gas-emulator:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Boot and server-side integration tests
+        run: |
+          node monchef/tools/boot_test.js
+          node monchef/tools/rs_stage2.test.js
+          node monchef/tools/rs_stage3.test.js
+          node monchef/tools/rs_stage4.test.js
+          node monchef/tools/rs_stage6.test.js
+          node monchef/tools/rs_stage7.test.js
+          node monchef/tools/rs_stage9.test.js
+          node monchef/tools/v103_cashflow.test.js
+  browser:
+    runs-on: ubuntu-24.04
+    needs: gas-emulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Waiter, hall and KDS browser tests
+        run: |
+          node monchef/tools/rs_order.browser.test.js
+          node monchef/tools/rs_hall.browser.test.js
+          node monchef/tools/rs_kds.browser.test.js
+          node monchef/tools/rs_bar.browser.test.js

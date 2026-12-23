@@ -199,7 +199,7 @@ function formTable(f) {
     (f.notes || []).map(function (n) { return '<div class="jfl">' + esc(n) + '</div>'; }).join('') +
     '<div class="meta noprint" style="margin:6px 0">Строк: ' + f.counts.rows + ' · не выполнено: ' + f.counts.nd + ' · отклонений: ' + f.counts.dev + ' · внесено позже: ' + f.counts.late + ' · исправлено: ' + f.counts.corrected + ' · период ' + esc(f.period.from) + ' — ' + esc(f.period.to) + '</div>' +
     '<table class="jtb"><thead><tr>' + f.cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-    (f.rows.length ? f.rows.map(function (r) { return '<tr class="' + (r.foot ? 'foot' : r.nd ? 'nd' : r.dev ? 'dev' : '') + '"' + (r.ref ? ' title="' + esc(r.ref) + (r.corrected ? ' · исправлено' : '') + '"' : '') + '>' + r.cells.map(function (c) { return '<td>' + cellHtml(c) + '</td>'; }).join('') + '</tr>'; }).join('')
+    (f.rows.length ? f.rows.map(function (r) { return '<tr class="' + (r.foot ? 'foot' : r.nd ? 'nd' : r.dev ? 'dev' : '') + '"' + (r.ref ? ' title="' + esc(r.ref) + (r.corrNote ? ' · ' + r.corrNote : r.corrected ? ' · исправлено' : '') + '"' : '') + '>' + r.cells.map(function (c) { return '<td>' + cellHtml(c) + '</td>'; }).join('') + '</tr>'; }).join('')
       : '<tr><td colspan="' + f.cols.length + '" style="text-align:center;color:#777">Записей за период нет</td></tr>') + '</tbody></table>' +
     '<div class="jfl">' + esc(f.rule) + '</div><div class="jfl">Метки источника: ' + Object.keys(f.legend).map(function (k) { return '<b>' + k + '</b> — ' + esc(f.legend[k]); }).join('; ') + '. «Внесено позже» — время замера / время внесения.</div>' +
     '<div class="jfs">Ответственный за ХАССП: ______________________ / подпись ____________ / дата ____________</div></div>';
@@ -223,8 +223,17 @@ function newDataHtml(id) {
     fld('ppWho', 'Получил: должность, ФИО', '', 'text', ' style="grid-column:span 3"') + '</div><div class="acts"><button class="btn pri" onclick="savePpe(this)">Записать</button></div><div class="note">«Выдал» — вошедший сотрудник.</div></div>';
   return '';
 }
-function setNA(on, btn) { var reason = on ? prompt('Причина: почему журнал не применяется на предприятии?') : ''; if (on && !reason) return;
-  btn.disabled = true; call('mcJournalNotApplicable', [JSON.stringify({ id: JF.cur, on: on, reason: reason }), TOKEN]).then(function (r) { btn.disabled = false; if (!okOf(r)) return msg(errText(r)); msg(on ? 'Отмечено: не применяется' : 'Журнал снова применяется', true); JF.list = null; loadForms(); }, function () { btn.disabled = false; msg('Нет связи'); }); }
+var NA_BASIS = ['процесса нет на предприятии', 'процесс выполняет подрядчик по договору', 'нет оборудования', 'продукция не выпускается', 'иное основание'];
+function setNA(on, btn, pre) {
+  var basis = pre ? pre.basis : '', reason = pre ? pre.reason : '', stopped = !!pre;
+  if (on && !pre) {   // V102 (MC-026): основание из списка + пояснение
+    var k = prompt('Основание (номер):\n' + NA_BASIS.map(function (x, i) { return (i + 1) + ' — ' + x; }).join('\n')); if (!k) return;
+    basis = NA_BASIS[Number(k) - 1]; if (!basis) return msg('Выберите номер основания от 1 до ' + NA_BASIS.length);
+    reason = prompt('Пояснение к основанию «' + basis + '» (например: «фритюрницы нет, жарка во фритюре не выполняется»)'); if (!reason) return;
+  }
+  btn.disabled = true; call('mcJournalNotApplicable', [JSON.stringify({ id: JF.cur, on: on, basis: basis, reason: reason, processStopped: !!stopped }), TOKEN]).then(function (r) { btn.disabled = false;
+    if (!okOf(r) && on && !stopped && /процесс прекращён/.test(errText(r)) && confirm(errText(r) + '\n\nПроцесс прекращён?')) return setNA(on, btn, { basis: basis, reason: reason });
+    if (!okOf(r)) return msg(errText(r)); msg(on ? 'Отмечено: не применяется' : 'Журнал снова применяется', true); JF.list = null; loadForms(); }, function () { btn.disabled = false; msg('Нет связи'); }); }
 function j33Html() {
   var rows = (JF.data && JF.data.id === 'J33' ? JF.data.rows : []).filter(function (r) { return r.cells[3] && (r.cells[3].v === '' || /НЕ ВЫПОЛНЕНО|ожидает/.test(r.cells[3].v)); });
   return '<div class="card noprint"><div class="nm">Верификация ХАССП</div><div class="note">Система делает выборку: до 10 случайных записей каждого журнала ККТ за месяц. Результат и вывод вносит ответственный за ХАССП.</div>' +

@@ -29,7 +29,7 @@ function _bcSheet_(name, head) {
   return sh;
 }
 function _bcIncomingOn_() {
-  try { return String(PropertiesService.getScriptProperties().getProperty(MC_BC_PROP_) || 'on') !== 'off'; } catch (e) { return true; }
+  try { return String(_mcProps_().getProperty(MC_BC_PROP_) || 'on') !== 'off'; } catch (e) { return true; }
 }
 function _bcToday0_() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
 function _bcExpired_(expiry) {
@@ -122,7 +122,9 @@ function _bcClosePending_(batchId, vals, who) {
       var j = JOURNALS.filter(function (x) { return x.id === jid; })[0]; if (!j) continue;
       var jsh = _book_().getSheetByName(j.sheetName); var jr = parseInt(pv[i][16], 10); if (!jsh || !(jr > 1)) continue;
       var pc = j.columns.indexOf('Партия'); if (pc < 0 || String(jsh.getRange(jr, pc + 1).getValue()) !== String(batchId)) continue;
-      var col = String(pv[i][17] || ''), ci = j.columns.indexOf(col), ans = '', val = '';
+      // V87: в «Журналы_Ожидания» колонка записана номером (8, 9, 10 — как её пишет автозаполнение), а не названием —
+      // раньше вопросы J03 после входного контроля не закрывались, а строка J03 оставалась пустой
+      var raw = String(pv[i][17] || ''), col = /^\d+$/.test(raw) ? String(j.columns[Number(raw) - 1] || '') : raw, ci = j.columns.indexOf(col), ans = '', val = '';
       if (/t°/.test(col)) { val = vals.t === null ? 'не требуется' : vals.t; ans = vals.tOk ? 'да' : 'нет'; }
       else if (/органолепт/i.test(col)) { ans = vals.org ? 'да' : 'нет'; val = ans; }
       else if (/решение/i.test(col)) { ans = vals.release ? 'да' : 'нет'; val = vals.release ? 'принято' : 'карантин'; }
@@ -309,7 +311,7 @@ function mcSetIncomingControlMode(on, token) {
   try {
     var s = _requireAuth_(token, 'personnel');
     if (!s.dev) throw new Error('FORBIDDEN: 403 — только технический доступ');
-    PropertiesService.getScriptProperties().setProperty(MC_BC_PROP_, on === false || on === 'off' ? 'off' : 'on');
+    _mcProps_().setProperty(MC_BC_PROP_, on === false || on === 'off' ? 'off' : 'on');
     try { _audit_({ id: '', session: s }, 'INCOMING_CONTROL_MODE', 'Настройки', MC_BC_PROP_, null, { on: _bcIncomingOn_() }); } catch (e) {}
     return _ok_({ incomingControl: _bcIncomingOn_() });
   } catch (e) { return _failFrom_(e); }

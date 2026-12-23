@@ -236,7 +236,7 @@ function _bqCheckAdvice_(svc, code, body) {
 function uiYandexCheck(token) {
   try {
     _requireAuth_(token, 'banquet_scan');
-    var props = PropertiesService.getScriptProperties();
+    var props = _mcProps_();
     var key = _clean1_(props.getProperty('YANDEX_API_KEY')), folder = _clean1_(props.getProperty('YANDEX_FOLDER_ID'));
     var model = String(props.getProperty('BANQUET_GPT_MODEL') || 'yandexgpt/latest');
     var out = { ok: false, keySet: !!key, folderSet: !!folder, folderLooksRight: /^b1g[a-z0-9]{10,}$/.test(folder || ''), model: model, ocr: null, gpt: null, roles: ['ai.vision.user — распознавание фото (Vision OCR)', 'ai.languageModels.user — YandexGPT (уточнение названий и разбор текста)'] };

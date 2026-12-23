@@ -76,7 +76,7 @@ function _mcV15HaccpUpsertSchedule_(control) {
 // в J38 «Журнал учёта фритюрных жиров». Выполняется один раз; записи, уже
 // внесённые в J18, не трогает — это история, её не переписываем.
 function _mcV15FixOilJournal_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   if (props.getProperty('MC_FIX_OIL_J38') === '1') return 0;
   var moved = 0, oil = {};
   var cs = _mcV15HaccpControlsSheet_(), cv = cs.getDataRange().getValues();

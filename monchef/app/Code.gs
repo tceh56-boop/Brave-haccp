@@ -21,7 +21,78 @@
 *      (или как исходный .xls). Пример: «Лосось в конверте с зелён фасолью 230 г.jpg».
 */
   
-var SHEET_ID        = '1yCYIBLdGHCpclL_NgpoX5Hf9zDy7MdLL7tBENjsdPNQ'; // «Mon Cher — База блюд (из ТТК)»
+var SHEET_ID        = '1yCYIBLdGHCpclL_NgpoX5Hf9zDy7MdLL7tBENjsdPNQ'; // «Mon Cher — База блюд (из ТТК)» — ЗАПАСНОЕ значение (V99)
+/** V99: таблица берётся из настроек установки — свойство скрипта MC_SHEET_ID («Настройки → Настройки установки») или файл
+ *  MonChef_InstallConfig.gs (пишет установщик: MC_INSTALL_SHEET_ID_). Константа SHEET_ID выше — запасная: при ней система работает,
+ *  но показывает предупреждение «таблица задана в коде». Прежние установщики, которые подставляют ID в Code.gs, продолжают работать. */
+var _MC_SHEET_ID_ = null;
+
+/* ==========================================================================
+   ПИЛОТ (неделя 2): ПРЕДПРИЯТИЯ (TENANT).
+   Собственность Слепцова Дениса Владимировича. Разработчик кода — Слепцов Денис Владимирович.
+   Режим включает свойство скрипта MC_ADMIN_SHEET_ID (таблица «MonChef Admin»). Без него — прежний режим одной установки.
+   В режиме предприятий:
+     • таблица данных берётся ТОЛЬКО из сессии (предприятие входа); запасной таблицы нет — без предприятия запрос отклоняется;
+     • настройки (свойства скрипта) и кэш — с префиксом предприятия «T.<id>.»; общие на проект — только системные ключи;
+     • реестр, вход по коду предприятия, отключение — zz_MonChef_Pilot_Tenancy.gs.
+   ========================================================================== */
+var _MC_TENANT_ = null, _MC_ADMIN_ID_ = null;
+function _mcAdminId_() {
+  if (_MC_ADMIN_ID_ === null) { try { _MC_ADMIN_ID_ = String(PropertiesService.getScriptProperties().getProperty('MC_ADMIN_SHEET_ID') || '').trim(); } catch (e) { _MC_ADMIN_ID_ = ''; } }
+  return _MC_ADMIN_ID_;
+}
+function _mcMulti_() { return !!_mcAdminId_(); }
+function _mcTenantId_() { return _MC_TENANT_ ? String(_MC_TENANT_.id) : ''; }
+// общие на проект: реестр, соль ПИН, технический доступ, ключи внешних сервисов, очередь обхода предприятий расписанием
+var MC_GLOBAL_PROP_RE_ = /^(MC_ADMIN_|PIN_SALT$|MC_DEV_PIN_HASH$|YANDEX_|BANQUET_GPT|MC_TICK_RR$|SPREADSHEET_ID$|ENVIRONMENT$)/;
+// общие ключи кэша: сессии (ключ случайный), одноразовые билеты, счётчики подбора ПИН
+var MC_GLOBAL_CACHE_RE_ = /^(mc_sess_|mc_lt_|mc_pin_|pin_attempts_)/;
+function _mcTKey_(k, re) { k = String(k); return _MC_TENANT_ && !re.test(k) ? 'T.' + _MC_TENANT_.id + '.' + k : k; }
+/** Свойства скрипта с учётом предприятия (в режиме одной установки — как раньше). */
+function _mcProps_() {
+  var p = PropertiesService.getScriptProperties(); if (!_MC_TENANT_) return p;
+  var pre = 'T.' + _MC_TENANT_.id + '.', K = function (k) { return _mcTKey_(k, MC_GLOBAL_PROP_RE_); }, o = {};
+  o.getProperty = function (k) { return p.getProperty(K(k)); };
+  o.setProperty = function (k, v) { p.setProperty(K(k), v); return o; };
+  o.deleteProperty = function (k) { p.deleteProperty(K(k)); return o; };
+  o.getProperties = function () { var all = p.getProperties(), r = {}; Object.keys(all).forEach(function (k) { if (k.indexOf(pre) === 0) r[k.slice(pre.length)] = all[k]; else if (!/^T\./.test(k) && MC_GLOBAL_PROP_RE_.test(k)) r[k] = all[k]; }); return r; };
+  o.getKeys = function () { return Object.keys(o.getProperties()); };
+  o.setProperties = function (m) { var x = {}; Object.keys(m || {}).forEach(function (k) { x[K(k)] = m[k]; }); p.setProperties(x); return o; };   // «удалить остальные» не поддерживается: стёрло бы чужие предприятия
+  o.deleteAllProperties = function () { Object.keys(p.getProperties()).forEach(function (k) { if (k.indexOf(pre) === 0) p.deleteProperty(k); }); return o; };
+  return o;
+}
+/** Кэш скрипта с учётом предприятия. */
+function _mcCache_() {
+  var c = CacheService.getScriptCache(); if (!_MC_TENANT_) return c;
+  var K = function (k) { return _mcTKey_(k, MC_GLOBAL_CACHE_RE_); }, o = {};
+  o.get = function (k) { return c.get(K(k)); };
+  o.put = function (k, v, t) { return t === undefined ? c.put(K(k), v) : c.put(K(k), v, t); };
+  o.remove = function (k) { return c.remove(K(k)); };
+  o.removeAll = function (ks) { return c.removeAll((ks || []).map(K)); };
+  o.getAll = function (ks) { var m = c.getAll((ks || []).map(K)) || {}, r = {}; (ks || []).forEach(function (k) { if (m[K(k)] !== undefined) r[k] = m[K(k)]; }); return r; };
+  o.putAll = function (m, t) { var x = {}; Object.keys(m || {}).forEach(function (k) { x[K(k)] = m[k]; }); return t === undefined ? c.putAll(x) : c.putAll(x, t); };
+  return o;
+}
+/** Войти в предприятие на время выполнения: сброс всех кэшей выполнения прежнего предприятия. */
+function _mcTenantSet_(t) {
+  _MC_TENANT_ = t || null; _MC_SHEET_ID_ = null; _BOOK_CACHE_ = null;
+  try { _MC_RB_EMP_ = null; _MC_RB_GR_ = null; } catch (e) {}
+  try { _MC_PID_CACHE_ = null; } catch (e) {}
+  try { if (typeof _mcTenantResetHooks_ === 'function') _mcTenantResetHooks_(); } catch (e) {}
+}
+function _mcSheetIdInfo_() {
+  if (_MC_SHEET_ID_) return _MC_SHEET_ID_;
+  if (_mcMulti_()) {   // пилот: только таблица предприятия из сессии, запасной нет
+    if (!_MC_TENANT_ || !_MC_TENANT_.sheetId) throw new Error('AUTH_REQUIRED: предприятие не определено — войдите заново');
+    return (_MC_SHEET_ID_ = { id: String(_MC_TENANT_.sheetId), src: 'TENANT', bad: '' });
+  }
+  var ok = function (x) { return /^[A-Za-z0-9_-]{25,}$/.test(String(x || '')); }, id = '', src = '', bad = '';
+  try { var p = String(_mcProps_().getProperty('MC_SHEET_ID') || '').trim(); if (ok(p)) { id = p; src = 'PROPERTY'; } else if (p) bad = 'свойство MC_SHEET_ID не похоже на ID таблицы — не используется'; } catch (e) {}
+  if (!id && typeof MC_INSTALL_SHEET_ID_ !== 'undefined' && ok(MC_INSTALL_SHEET_ID_)) { id = String(MC_INSTALL_SHEET_ID_); src = 'INSTALL_CONFIG'; }
+  if (!id) { id = SHEET_ID; src = 'CODE'; }
+  return (_MC_SHEET_ID_ = { id: id, src: src, bad: bad });
+}
+function _mcSheetId_() { return _mcSheetIdInfo_().id; }
 var PHOTO_FOLDER_ID = '1Eu9NB20cYfVPZ9Pv0MvpsK76T7dDkD1_';            // папка «Фото блюд»
 var BLANKS_FOLDER_ID = '1X7DcZ0kxAH-Bk0EZHBtI1TlRi5vye8jc';           // папка «Бланки заявок»
 var INVOICES_FOLDER_ID = '1l4sxx6IgBTkjqGm9ZLvDA-aihhaGLujr';         // папка «Накладные»
@@ -37,7 +108,7 @@ var _MC_TZ_ = null;
 function _mcTz_() {
   if (_MC_TZ_) return _MC_TZ_;
   var tz = '';
-  try { tz = String(PropertiesService.getScriptProperties().getProperty('MC_TZ') || ''); } catch (e) {}
+  try { tz = String(_mcProps_().getProperty('MC_TZ') || ''); } catch (e) {}
   if (!tz) { try { tz = Session.getScriptTimeZone() || ''; } catch (e) {} }
   return (_MC_TZ_ = tz || 'Asia/Yekaterinburg');
 }
@@ -54,7 +125,7 @@ function _mcEventTime_(hm) {
 }
 /** Порог позднего внесения, минут (свойство MC_LATE_MIN, по умолчанию 60). */
 function _mcLateMin_() {
-  var n = 0; try { n = parseInt(PropertiesService.getScriptProperties().getProperty('MC_LATE_MIN'), 10); } catch (e) {}
+  var n = 0; try { n = parseInt(_mcProps_().getProperty('MC_LATE_MIN'), 10); } catch (e) {}
   return n > 0 ? n : 60;
 }
 
@@ -62,6 +133,9 @@ function doGet(e) {
   var params = (e && e.parameter) || {};
   // ТЗ §39: QR «Проверить документ» — отдельная публичная страница, без входа и без доступа к системе
   if (params.verify) return _mcVerifyPage_(params.verify);
+  // V90: старая страница «Лаборатория» (Labs.html) вносила результат номером протокола без файла и SHA-256 —
+  // адрес ?labs=1 открывает экран V67 «Лаборатория: план, отбор, протоколы, решения»
+  if (params.labs === '1') { params.labx = '1'; delete params.labs; }
   // Этап 10.7: страница открывается только при праве (карта MC_RB_MODULES_); иначе — «403 — нет доступа» и запись в аудит.
   // Без ключа в адресе (QR партии с телефона) страница загрузится, но каждый вызов сервера проверит шлюз.
   if (params.audit !== '1') {
@@ -71,7 +145,7 @@ function doGet(e) {
   }
   var out = _doGetRaw_(e);
   try {
-    if (out && out.getContent) {
+    if (out && out.getContent && params.menu !== '1') {   // V101: гостевое меню — без ключа входа и служебной полосы
       var dp = params;
       if (String(out.getTitle()) === 'MON CHEF') { dp = {}; Object.keys(params).forEach(function (k) { dp[k] = params[k]; }); dp.__console = '1'; dp.__openview = _mcViewOfParams_(params); }
       _mcDecoratePage_(out, dp);
@@ -191,6 +265,14 @@ function _doGetRaw_(e) {
      .setTitle('MON CHEF — Приборы и поверка')
      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
  }
+ // V101 Restaurant Service: зал, кухня и бар, редактор меню, редактор ролей — экраны главного окна (MonChef_V101_RS_Views.gs):
+ // адреса ?hall=1, ?kds=1, ?menuedit=1, ?roles=1 открывают главное окно на нужном экране (MC_UI_VIEWS_).
+ // V101 этап 5: гостевое меню — без входа (данные только через rsPublicMenu / rsPublicMedia); редактор меню и ролей — по праву
+ if (params.menu === '1') {
+   return HtmlService.createHtmlOutputFromFile('GuestMenu')
+     .setTitle('Меню')
+     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+ }
  if (params.batchcontrol === '1' && params.token) {
    return HtmlService.createHtmlOutputFromFile('BatchControl')
      .setTitle('MON CHEF — Контроль партий')
@@ -264,7 +346,7 @@ function _v36Route_(p,token){
 // Соль хранится в свойствах скрипта, а не в коде и не в таблице.
 // Создаётся автоматически при первом обращении.
 function _pinSalt_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var s = props.getProperty('PIN_SALT');
   if (!s) {
     s = Utilities.getUuid() + Utilities.getUuid();
@@ -316,13 +398,13 @@ function _attemptKey_() { return 'pin_attempts_global'; }
 
 function _getAttempts_() {
   try {
-    var raw = CacheService.getScriptCache().get(_attemptKey_());
+    var raw = _mcCache_().get(_attemptKey_());
     return raw ? JSON.parse(raw) : { count: 0, lockedUntil: 0 };
   } catch (e) { return { count: 0, lockedUntil: 0 }; }
 }
 function _setAttempts_(obj) {
   try {
-    CacheService.getScriptCache().put(_attemptKey_(), JSON.stringify(obj), CORE.LOCKOUT_MIN * 60);
+    _mcCache_().put(_attemptKey_(), JSON.stringify(obj), CORE.LOCKOUT_MIN * 60);
   } catch (e) {}
 }
 function _registerFailedAttempt_() {
@@ -355,10 +437,11 @@ function _createSession_(employee, permissions) {
     role: employee.role,
     permissions: permissions,
     created_at: Date.now(),
-    expires_at: Date.now() + CORE.SESSION_TTL_MIN * 60 * 1000
+    expires_at: Date.now() + CORE.SESSION_TTL_MIN * 60 * 1000,
+    tenantId: _mcTenantId_()   // пилот: предприятие входа; с клиента не принимается
   };
   try {
-    CacheService.getScriptCache().put(_sessionKey_(token), JSON.stringify(payload), CORE.SESSION_TTL_MIN * 60);
+    _mcCache_().put(_sessionKey_(token), JSON.stringify(payload), CORE.SESSION_TTL_MIN * 60);
   } catch (e) {}
   return payload;
 }
@@ -366,12 +449,14 @@ function _createSession_(employee, permissions) {
 function _getSession_(token) {
   if (!token) return null;
   try {
-    var raw = CacheService.getScriptCache().get(_sessionKey_(String(token)));
+    var raw = _mcCache_().get(_sessionKey_(String(token)));
     if (!raw) return null;
     var s = JSON.parse(raw);
     if (!s.expires_at || s.expires_at < Date.now()) return null;
+    // пилот: сессия открывает только своё предприятие; предприятие отключено или подписка закончилась — сессии нет
+    if (_mcMulti_() && !(s.tenantId && typeof _mcTenantEnter_ === 'function' && _mcTenantEnter_(String(s.tenantId)))) return null;
     s = _mcRbRefresh_(s);   // этап 10.7: текущая роль и права при каждом вызове
-    if (s && s.revoked) { try { CacheService.getScriptCache().remove(_sessionKey_(String(token))); } catch (e) {} return null; }
+    if (s && s.revoked) { try { _mcCache_().remove(_sessionKey_(String(token))); } catch (e) {} return null; }
     // ФИО сотрудника: сессия хранит его в name; часть модулей читала fullName (его нет) и писала в записи пусто или служебный номер (EMP…)
     if (s && !s.fullName && s.name) s.fullName = s.name;
     return s;
@@ -380,7 +465,7 @@ function _getSession_(token) {
 
 function destroySession(token) {
   try { var s0 = _getSession_(token); if (s0) _audit_({ id: '', type: 'LOGOUT', tenant: _defaultTenant_(), session: s0 }, 'LOGOUT', 'Вход', String(s0.user_id || ''), null, null, 'УСПЕХ'); } catch (e) {}
-  try { CacheService.getScriptCache().remove(_sessionKey_(String(token))); } catch (e) {}
+  try { _mcCache_().remove(_sessionKey_(String(token))); } catch (e) {}
   return coreOk(true);
 }
 
@@ -459,7 +544,7 @@ function _newOperationId_() {
   var d = new Date();
   var p = function (n) { return ('0' + n).slice(-2); };
   var stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   // одно свойство «ГГГГММДД:n». Раньше каждый день создавалось новое свойство OP_SEQ_ГГГГММДД — через несколько недель
   // их больше 50, и редактор Apps Script показывает свойства скрипта «только для чтения» (владелец не может добавить своё)
   var cur = String(props.getProperty('OP_SEQ') || ''), m = /^(\d{8}):(\d+)$/.exec(cur);
@@ -522,14 +607,14 @@ function _log_(level, message, operationId) {
 // на каждый клик. Ключи версионируются — _cacheDrop_ сбрасывает при записи.
 var CORE_CACHE_TTL = 300; // секунд
 function _cacheGet_(key) {
-  try { var v = CacheService.getScriptCache().get('mc_' + key); return v ? JSON.parse(v) : null; }
+  try { var v = _mcCache_().get('mc_' + key); return v ? JSON.parse(v) : null; }
   catch (e) { return null; }
 }
 function _cacheSet_(key, value, ttl) {
-  try { CacheService.getScriptCache().put('mc_' + key, JSON.stringify(value), ttl || CORE_CACHE_TTL); } catch (e) {}
+  try { _mcCache_().put('mc_' + key, JSON.stringify(value), ttl || CORE_CACHE_TTL); } catch (e) {}
 }
 function _cacheDrop_(keys) {
-  try { CacheService.getScriptCache().removeAll((keys || []).map(function (k) { return 'mc_' + k; })); } catch (e) {}
+  try { _mcCache_().removeAll((keys || []).map(function (k) { return 'mc_' + k; })); } catch (e) {}
 }
 // Читает через кэш: если нет — вызывает loader() и кладёт результат.
 function _cached_(key, loader, ttl) {
@@ -544,9 +629,9 @@ function _cached_(key, loader, ttl) {
 // ВАЖНО: organization_id / location_id НИКОГДА не берутся с клиента (ТЗ §31).
 // Источник — серверная сессия; по умолчанию — свойства скрипта предприятия.
 function _defaultTenant_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = _mcProps_();
   return {
-    organization_id: p.getProperty('ORG_ID') || 'ORG-001',
+    organization_id: _mcTenantId_() || p.getProperty('ORG_ID') || 'ORG-001',
     location_id: p.getProperty('LOCATION_ID') || 'LOC-001'
   };
 }
@@ -574,7 +659,7 @@ function _tenantFromSession_(session) {
    ========================================================================== */
 var _BOOK_CACHE_ = null;
 function _book_() {
-  if (!_BOOK_CACHE_) _BOOK_CACHE_ = _mcReadCache_(SpreadsheetApp.openById(SHEET_ID));
+  if (!_BOOK_CACHE_) _BOOK_CACHE_ = _mcReadCache_(SpreadsheetApp.openById(_mcSheetId_()));
   return _BOOK_CACHE_;
 }
 
@@ -603,14 +688,14 @@ function _mcRcDropForLock_() {
    недействительными для всех пользователей. Запись отмечается в первый раз и ещё раз в конце
    критической секции (_withLock_), чтобы экран, собранный посреди чужой записи, не остался в кэше. */
 var _MC_RC_WROTE_ = false, _MC_RC_BUMPED_ = false;
-function _mcGenBump_() { try { CacheService.getScriptCache().put('mc_gen', String(Date.now()) + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
+function _mcGenBump_() { try { _mcCache_().put('mc_gen', String(Date.now()) + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
 function _mcGen_() {
-  try { var c = CacheService.getScriptCache(), g = c.get('mc_gen'); if (!g) { g = 'g' + Date.now() + '.' + Math.floor(Math.random() * 1e6); c.put('mc_gen', g, 21600); } return g; }   // ключ пропал из кэша — новое поколение, старые экраны не используются
+  try { var c = _mcCache_(), g = c.get('mc_gen'); if (!g) { g = 'g' + Date.now() + '.' + Math.floor(Math.random() * 1e6); c.put('mc_gen', g, 21600); } return g; }   // ключ пропал из кэша — новое поколение, старые экраны не используются
   catch (e) { return ''; }
 }
 function _mcRcWrite_(name) { _mcRcDrop_(name); _MC_RC_WROTE_ = true; if (!_MC_RC_BUMPED_) { _MC_RC_BUMPED_ = true; _mcGenBump_(); } }
 function _mcRcOn_() {
-  if (_MC_RC_ON_ === null) { try { _MC_RC_ON_ = typeof Proxy !== 'undefined' && String(PropertiesService.getScriptProperties().getProperty('MC_READ_CACHE') || 'on') !== 'off'; } catch (e) { _MC_RC_ON_ = typeof Proxy !== 'undefined'; } }
+  if (_MC_RC_ON_ === null) { try { _MC_RC_ON_ = typeof Proxy !== 'undefined' && String(_mcProps_().getProperty('MC_READ_CACHE') || 'on') !== 'off'; } catch (e) { _MC_RC_ON_ = typeof Proxy !== 'undefined'; } }
   return _MC_RC_ON_;
 }
 function _mcRcRaw_(x) { return (x && _MC_RC_RAW_ && _MC_RC_RAW_.get(x)) || x; }
@@ -643,7 +728,7 @@ function _mcRcLoad_(sh, name) {
 var _MC_WB_ = {}, _MC_WB_ORDER_ = [], _MC_WB_ON_ = null;
 function _mcWbOn_() {
   if (!(_LOCK_DEPTH > 0)) return false;
-  if (_MC_WB_ON_ === null) { try { _MC_WB_ON_ = String(PropertiesService.getScriptProperties().getProperty('MC_WRITE_BUFFER') || 'on') !== 'off'; } catch (e) { _MC_WB_ON_ = true; } }
+  if (_MC_WB_ON_ === null) { try { _MC_WB_ON_ = String(_mcProps_().getProperty('MC_WRITE_BUFFER') || 'on') !== 'off'; } catch (e) { _MC_WB_ON_ = true; } }
   return _MC_WB_ON_;
 }
 function _mcWbIsDate_(x) { return Object.prototype.toString.call(x) === '[object Date]'; }
@@ -1039,13 +1124,13 @@ function _recordMigration_(id, title, status, result, op, backupUrl) {
 function createSystemBackup(token) {
   try {
     _requireAuth_(token, 'archive');
-    var src = DriveApp.getFileById(SHEET_ID);
+    var src = DriveApp.getFileById(_mcSheetId_());
     var stamp = Utilities.formatDate(new Date(), _mcTz_(), 'yyyy-MM-dd HH-mm');
     var name = 'BACKUP Mon Chef ' + stamp;
     var folder;
     try {
-      var it = DriveApp.getFoldersByName('Бэкапы Mon Chef');
-      folder = it.hasNext() ? it.next() : DriveApp.createFolder('Бэкапы Mon Chef');
+      if (typeof _mcFolderLegacy_ === 'function') folder = _mcFolderLegacy_('backups', 'Бэкапы Mon Chef');   // V78: раздел «Резервные копии»
+      else { var it = DriveApp.getFoldersByName('Бэкапы Mon Chef'); folder = it.hasNext() ? it.next() : DriveApp.createFolder('Бэкапы Mon Chef'); }
     } catch (e) { folder = null; }
     var copy = folder ? src.makeCopy(name, folder) : src.makeCopy(name);
     // ТЗ §24: бэкап содержит все данные предприятия — публичным не делаем
@@ -1832,7 +1917,7 @@ function runSafeTests(token) {
       _tcase_('доступ к таблице только через слой данных', function () {
         var src = _selfSource_();
         if (!src) return true;
-        var n = (src.match(/SpreadsheetApp\.openById\(SHEET_ID\)/g) || []).length;
+        var n = (src.match(/SpreadsheetApp\.openById\((?:SHEET_ID|_mcSheetId_\(\))\)/g) || []).length;
         if (n > 1) throw new Error('таблица открывается напрямую в ' + n + ' местах — шов для переезда на SQL потерян');
         return true;
       }),
@@ -3581,7 +3666,7 @@ function _parseLabelText_(rawText) {
 // добавило бы четвёртую копию. Коды ошибок прежние: no-key / format / ocr / empty.
 // Возвращает {key, folder, ann, fullText} — key/folder нужны вызывающим для YandexGPT.
 function _yandexVisionRecognize_(dataUrl) {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var key = _clean1_(props.getProperty('YANDEX_API_KEY'));
   var folder = _clean1_(props.getProperty('YANDEX_FOLDER_ID'));
   if (!key || !folder) return { error: 'no-key' };
@@ -3707,7 +3792,7 @@ function _scanOneBlank_(dataUrl) {
  // переносы названий, колонки по шапке, арифметика, итог бланка как контроль полноты) → YandexGPT уточняет названия
  // по строкам с номерами. Свойства скрипта: YANDEX_API_KEY, YANDEX_FOLDER_ID; PARSE_MODE: 'smart' (по умолчанию) или 'simple'
  // (без YandexGPT); BANQUET_GPT_MODEL — модель (по умолчанию yandexgpt/latest).
- var props = PropertiesService.getScriptProperties();
+ var props = _mcProps_();
  var vis = _mcV10BestVision_(dataUrl, 'BANQUET_ORDER');
  if (vis.error) return vis;
  var res = _bqRecognize_(vis, { mode: props.getProperty('PARSE_MODE') || 'smart' });
@@ -4133,7 +4218,9 @@ function saveEvent(json, token) {
    if (id !== cand) _audit_(_op, 'EVENT_SAVE', 'Банкет', id, { номер: cand }, { номер: id });
    // ЭТАП 4 (ТЗ §16): фиксируем себестоимость на момент операции —
    // при будущем росте цен историческая стоимость банкета не изменится.
-   try { snapshotEventCost(id, token); } catch (csErr) { _log_('WARN', 'снимок себестоимости: ' + csErr, _op && _op.id); }
+   try { _snapshotEventCostCore_(id, _createOperation_('COST_SNAPSHOT', _op && _op.session, id)); } catch (csErr) { _log_('WARN', 'снимок себестоимости: ' + csErr, _op && _op.id); }
+   // V101 этап 9: банкет в зале — бронь столов зала (Restaurant Service); пересечения — уведомление администратору
+   try { if (typeof _rsBanquetSync_ === 'function') _rsBanquetSync_(id, e, _op); } catch (rsErr) { _log_('WARN', 'Зал: бронь банкета ' + id + ': ' + rsErr, _op && _op.id); }
    _endOp_(_op);
    return id;
  } catch (err) { return 'err:' + err; }
@@ -4156,6 +4243,7 @@ function deleteEvent(id, token) {
    var sh = _eventsSheet_(); var v = sh.getDataRange().getValues();
    for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === String(id)) sh.deleteRow(i + 1);
    });
+   try { if (typeof _rsBanquetSync_ === 'function') _rsBanquetSync_(id, null, _op); } catch (rsErr) { _log_('WARN', 'Зал: бронь банкета ' + id + ': ' + rsErr, _op && _op.id); }   // V101 этап 9: столы освобождаются
    _endOp_(_op); return 'ok';
  } catch (e) { return 'err:' + e; }
 }
@@ -4622,7 +4710,7 @@ var MIN_STOCK_DEFAULTS = { процент: 20, дней: 30 };
 
 function _minStockCfg_() {
   var p = null;
-  try { p = PropertiesService.getScriptProperties(); } catch (e) {}
+  try { p = _mcProps_(); } catch (e) {}
   var pct = p ? parseFloat(p.getProperty('STOCK_MIN_PCT')) : NaN;
   var days = p ? parseInt(p.getProperty('STOCK_MIN_DAYS'), 10) : NaN;
   return {
@@ -4641,7 +4729,7 @@ function setMinStockConfig(процент, дней, token) {
     var d = parseInt(дней, 10);
     if (!(pct > 0 && pct <= 100)) { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Доля оборота: от 1 до 100 %', _op.id); }
     if (!(d > 0 && d <= 365)) { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Период: от 1 до 365 дней', _op.id); }
-    PropertiesService.getScriptProperties()
+    _mcProps_()
       .setProperty('STOCK_MIN_PCT', String(pct))
       .setProperty('STOCK_MIN_DAYS', String(d));
     _audit_(_op, 'STOCK_MIN_CONFIG', 'Склад', null, null, { процент: pct, дней: d });
@@ -5833,6 +5921,12 @@ function snapshotEventCost(eventId, token) {
   var _op = null;
   try { _op = _beginOp_(token, 'costs', 'COST_SNAPSHOT', 'Банкет', eventId, null); }
   catch (authErr) { return _failFrom_(authErr); }
+  return _snapshotEventCostCore_(eventId, _op);
+}
+// Снимок при сохранении банкета — системная запись (ТЗ «Итоговая структура», §2: «для банкета создаются снимки себестоимости»).
+// Раньше он делался через проверку права «себестоимость»: банкет, сохранённый администратором (без этого права),
+// оставался без снимка, а в аудит писался отказ доступа. Цифры себестоимости при этом администратору не показываются.
+function _snapshotEventCostCore_(eventId, _op) {
   try {
     var events = JSON.parse(getEvents());
     var ev = events.filter(function (e) { return String(e.id) === String(eventId); })[0];
@@ -6531,7 +6625,7 @@ function _stockBatchesSheet_() {
 function _nextBatchId_() {
   var d = new Date(), ymd = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
   return _withLock_(function () {
-    var p = PropertiesService.getScriptProperties(), cur = String(p.getProperty('MC_BATCH_SEQ') || ''), n = 0;
+    var p = _mcProps_(), cur = String(p.getProperty('MC_BATCH_SEQ') || ''), n = 0;
     if (cur.indexOf(ymd + ':') === 0) n = parseInt(cur.split(':')[1], 10) || 0;
     else {   // новый день или счётчик потерян (восстановление) — продолжаем с максимального номера в листе
       try { _stockBatchesSheet_().getRange('A:A').getValues().forEach(function (r) { var m = /^MC-(\d{8})-(\d{6})$/.exec(String(r[0])); if (m && m[1] === ymd) n = Math.max(n, Number(m[2])); }); } catch (e) {}
@@ -6762,7 +6856,9 @@ function _mcAvailableBase_(name, unit, allowExpired) {
   // ТЗ §3: партии под синонимом названия считаются по ProductID из состава ТТК
   var pid = ''; try { if (!_MC_PID_CACHE_) _MC_PID_CACHE_ = _ttkPidByProdKey_(); pid = _MC_PID_CACHE_[key] || ''; } catch (e) {}
   var t0 = new Date(); t0 = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate());
+  var siteSkip = null; try { if (typeof _v97SkipRows_ === 'function') siteSkip = _v97SkipRows_(v, null); } catch (eS) {}   // V102 MC-015: склады своей площадки
   for (var i = 1; i < v.length; i++) {
+    if (siteSkip && siteSkip[i]) continue;
     var r = v[i]; if ((_prodKey_(r[1]) !== key && !(pid && String(r[17] || '') === pid)) || String(r[10] || 'active') !== 'active') continue;
     var rem = parseFloat(r[9]) || 0; if (rem <= 0 || !_unitsCompatible_(r[2], unit || 'г')) continue;
     var ex = _parseDate_(r[5]); if (!allowExpired && ex && ex.getTime && ex.getTime() < t0.getTime()) continue;
@@ -6778,11 +6874,18 @@ function _fifoConsume_(name, unit, qty, opts) {
   var v = sh.getDataRange().getValues();
   var nameKey = _prodKey_(name);
   var matches = [];
+  // V102 (MC-018/025): заблокированные партии (карантин, отзыв, блокировка) и п/ф собственного производства без утверждённого срока в расход не идут
+  var blk = {}; try { if (!opts.allowBlocked && typeof _v71Blocked_ === 'function') blk = _v71Blocked_(); } catch (eB) {}
+  // V102 (MC-015): при нескольких площадках — только склады площадки (opts.site или площадка сотрудника); чужая площадка не списывает
+  var siteSkip = null; try { if (typeof _v97SkipRows_ === 'function') siteSkip = _v97SkipRows_(v, opts.site || null); } catch (eS) {}
   for (var i = 1; i < v.length; i++) {
     var r = v[i];
+    if (siteSkip && siteSkip[i]) continue;
     // ТЗ §3: та же позиция — по названию или по ProductID (синонимы названий из реестра)
     if (_prodKey_(r[1]) !== nameKey && !(opts.productId && String(r[17] || '') === String(opts.productId))) continue;
     if (String(r[10] || 'active') !== 'active') continue;
+    if (blk[String(r[0])]) continue;
+    if (!opts.allowNoExpiry && typeof _v102OwnNoExpiry_ === 'function' && _v102OwnNoExpiry_(r)) continue;
     var remain = parseFloat(r[9]) || 0;
     if (remain <= 0) continue;
     if (!_unitsCompatible_(r[2], unit || 'г')) continue;
@@ -6794,7 +6897,7 @@ function _fifoConsume_(name, unit, qty, opts) {
     if (expDate && expDate.getTime && expDate.getTime() < today0.getTime() && !opts.allowExpired) continue;
     matches.push({
       rowIdx: i, sheetRow: i + 1, remain: remain,
-      used: parseFloat(r[8]) || 0, expiry: expDate, unit: r[2], batchId: r[0]
+      used: parseFloat(r[8]) || 0, expiry: expDate, unit: r[2], batchId: r[0], price: parseFloat(r[6]) || 0
     });
   }
   // сортировка: сначала партии с сроком (по возрастанию даты), потом без срока
@@ -6825,7 +6928,8 @@ function _fifoConsume_(name, unit, qty, opts) {
       batchId: m.batchId,
       qty: Math.round(takeInRowUnit * 1000) / 1000,
       unit: m.unit,
-      expiry: expStr
+      expiry: expStr,
+      price: m.price   // цена за единицу партии по приёмке/выпуску — стоимость расхода считается по партии (ТЗ «Итоговая структура», §14.3)
     });
     // ФИКС: remaining считается в единице ЗАПРОСА (unit), а не в единице хранения текущей
     // партии (m.unit) — раньше здесь вычиталось takeInRowUnit (единица партии), что при
@@ -7310,11 +7414,11 @@ function _shelfLifeFor_(code) {
       break;
     }
   } catch (e) {}
-  try {
-    var def = getDefaultShelfLife(code);
-    if (def > 0) return { часы: def, источник: 'категория' };
+  try {   // база нормативов на Диске: утверждённая ответственным за ХАССП строка таблицы сроков (MonChef_V70_NormBase.gs)
+    var nb = typeof _v70ShelfFor_ === 'function' ? _v70ShelfFor_(code) : null;
+    if (nb && nb.hours > 0) return { часы: nb.hours, источник: nb.src };
   } catch (e) {}
-  return { часы: null, источник: 'не задан' };
+  return { часы: null, источник: 'не задан' };   // сроки «по категории» не применяются (ДОК_12)
 }
 function setDishShelfLife(code, hours, token) {
   var _op = null;
@@ -7946,8 +8050,12 @@ function _pfRawRequirement_(pfCode, qty, unit, idx, pfStock, pfUsed) {
   var base = _subYield_(sub);
   if (base <= 0) return null;
   var qb = _toBaseUnitServer_(qty, unit || 'г');
+  // Выпуск в порциях: у блюда состав в индексе уже приведён к одной порции (_buildDishIndexes_), у п/ф — на «Порций в карточке».
+  // Раньше порции делились на выход в граммах (4 порц. / 250 г) — сырья списывалось в сотни раз меньше нормы, себестоимость порции занижалась.
+  var uu = String(unit || '').toLowerCase().replace(/\./g, '').trim();
+  var factor = /^(порц|порция|порции|пор)$/.test(uu) ? (sub.semi ? qty / (Number(sub.portions) > 0 ? Number(sub.portions) : 1) : qty) : qb.qty / base;
   var acc = {};
-  _serverExplodeInto_(sub.ing, qb.qty / base, acc, [pfCode], 1, idx.dishByCode, idx.dishByNormName, pfStock || null, pfUsed || null, idx.dishByLooseName);
+  _serverExplodeInto_(sub.ing, factor, acc, [pfCode], 1, idx.dishByCode, idx.dishByNormName, pfStock || null, pfUsed || null, idx.dishByLooseName);
   return acc;
 }
 
@@ -8028,6 +8136,7 @@ function planProduction(pfCode, qty, unit, allocationsJson, comment, token) {
     if (!pf || !pf.ing || !pf.ing.length) { _endOp_(_op, 'FAILED'); return _fail_('NOT_FOUND', 'ТТК полуфабриката не найдена или без состава', _op.id); }
     var id = 'PR' + Date.now();
     var ws = ''; try { ws = _dishWorkshopMap_()[pfCode] || ''; } catch (e) {}
+    if (typeof _mcRbShopAllowed_ === 'function' && _op.session && !_mcRbShopAllowed_(_op.session, ws)) { _endOp_(_op, 'FAILED'); return _fail_('FORBIDDEN', 'Полуфабрикат цеха «' + (ws || 'без цеха') + '» — не вашего цеха', _op.id); }   // V101
     _productionSheet_().appendRow([id, _op.id, pf.name, pfCode, '', q, '', unit || 'г', ws, '', '', '',
       'PLANNED', '', '', allocationsJson || '[]', comment || '', new Date()]);
     _audit_(_op, 'PRODUCTION_PLAN', 'Производство', id, null, { pf: pf.name, qty: q, unit: unit || 'г' });
@@ -8045,6 +8154,7 @@ function startProduction(id, token) {
       var sh = _productionSheet_(), f = _findProduction_(sh, id);
       if (!f) { _endOp_(_op, 'FAILED'); return _fail_('NOT_FOUND', 'Заказ не найден', _op.id); }
       if (f.data[PROD_COL_.status] !== 'PLANNED') { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Начать можно только запланированный заказ', _op.id); }
+      if (typeof _mcRbShopAllowed_ === 'function' && _op.session && !_mcRbShopAllowed_(_op.session, f.data[PROD_COL_.ws])) { _endOp_(_op, 'FAILED'); return _fail_('FORBIDDEN', 'Задание цеха «' + (f.data[PROD_COL_.ws] || 'без цеха') + '» — не вашего цеха', _op.id); }   // V101: цех проверяет сервер
       var who = (_op.session && (_op.session.fullName || _op.session.name || _op.session.user_id)) || '';
       sh.getRange(f.row, PROD_COL_.emp + 1).setValue(who);
       sh.getRange(f.row, PROD_COL_.start + 1).setValue(new Date());
@@ -8072,11 +8182,14 @@ function _produceCore_(pf, qty, unit, expiry, src, idx, op) {
     Object.keys(map).forEach(function (k) {
       var sep = k.lastIndexOf('|'), nm = k.slice(0, sep), un = k.slice(sep + 1), q = map[k];
       if (!(q > 0.0001)) return;
-      cost += (_currentAvgPrice_(nm, un) || 0) * q;
+      var avg = _currentAvgPrice_(nm, un) || 0, lineCost = 0, lineBatches = [];
       _logStockOp_('Расход', nm, q, un, 0, src, note);
       var got = _fifoConsume_(nm, un, q, { productId: pidOf[_prodKey_(nm)] || '' }), covered = 0;
       got.forEach(function (g) {
         covered += _toBaseUnitServer_(g.qty, g.unit).qty;
+        // стоимость — по цене списанной партии (FEFO), отдельной строкой на партию; партия без цены — по средней с пометкой
+        var gBase = _toBaseUnitServer_(g.qty, g.unit).qty, pc = g.price > 0 ? g.qty * g.price : gBase * (avg / (_toBaseUnitServer_(1, un).qty || 1));
+        lineCost += pc; lineBatches.push({ batchId: g.batchId, qty: g.qty, unit: g.unit, price: g.price || 0, cost: Math.round(pc * 100) / 100, priceSource: g.price > 0 ? 'BATCH' : 'AVG_MISSING_PRICE' });
         // V7: фиксируем точную партию сырья, ушедшую в этот выпуск.
         try {
           if (typeof _mcCreateTraceLink_ === 'function' && g.batchId) _mcCreateTraceLink_(
@@ -8086,9 +8199,12 @@ function _produceCore_(pf, qty, unit, expiry, src, idx, op) {
         } catch(traceErr) {}
       });
       var needBase = _toBaseUnitServer_(q, un).qty;
-      if (covered + 0.001 < needBase)   // остаток есть, а партий не хватает — приход без партии
+      if (covered + 0.001 < needBase) {   // остаток есть, а партий не хватает — приход без партии; эта часть — по средней цене
         shortfalls.push({ product: nm, unit: un, not_in_batches: Math.round((needBase - covered) * 1000) / 1000 });
-      consumed.push({ product: nm, qty: Math.round(q * 1000) / 1000, unit: un });
+        lineCost += (needBase - covered) * (avg / (_toBaseUnitServer_(1, un).qty || 1));
+      }
+      cost += lineCost;
+      consumed.push({ product: nm, qty: Math.round(q * 1000) / 1000, unit: un, cost: Math.round(lineCost * 100) / 100, batches: lineBatches });
     });
   }
   consume(pfUsed, 'П/Ф со склада на выпуск ' + pf.name);
@@ -8182,6 +8298,7 @@ function completeProduction(id, actualQty, expiry, token) {
       var st = f.data[PROD_COL_.status];
       // повторное нажатие не должно списать сырьё второй раз
       if (st !== 'PLANNED' && st !== 'IN_PROGRESS') { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Заказ уже ' + (st === 'COMPLETED' ? 'выполнен' : 'отменён'), _op.id); }
+      if (typeof _mcRbShopAllowed_ === 'function' && _op.session && !_mcRbShopAllowed_(_op.session, f.data[PROD_COL_.ws])) { _endOp_(_op, 'FAILED'); return _fail_('FORBIDDEN', 'Задание цеха «' + (f.data[PROD_COL_.ws] || 'без цеха') + '» — не вашего цеха', _op.id); }   // V101: цех проверяет сервер
       var code = f.data[PROD_COL_.code], name = f.data[PROD_COL_.name], unit = f.data[PROD_COL_.unit] || 'г';
       // ТЗ §9: выпуск только при выполненных обязательных ККТ карты (факт в пределах по этому заказу)
       var ccpSt = _tccpState_(code, id);
@@ -8233,6 +8350,7 @@ function cancelProduction(id, reason, token) {
       if (!f) { _endOp_(_op, 'FAILED'); return _fail_('NOT_FOUND', 'Заказ не найден', _op.id); }
       var st = f.data[PROD_COL_.status];
       if (st === 'COMPLETED') { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Выполненный заказ отменить нельзя — сырьё уже списано', _op.id); }
+      if (typeof _mcRbShopAllowed_ === 'function' && _op.session && !_mcRbShopAllowed_(_op.session, f.data[PROD_COL_.ws])) { _endOp_(_op, 'FAILED'); return _fail_('FORBIDDEN', 'Задание цеха «' + (f.data[PROD_COL_.ws] || 'без цеха') + '» — не вашего цеха', _op.id); }   // V101: цех проверяет сервер
       if (st === 'CANCELLED') { _endOp_(_op); return _ok_({ id: id, status: 'CANCELLED' }, _op.id); }
       sh.getRange(f.row, PROD_COL_.status + 1).setValue('CANCELLED');
       if (reason) sh.getRange(f.row, PROD_COL_.comment + 1).setValue(String(f.data[PROD_COL_.comment] || '') + ' | отмена: ' + reason);
@@ -8309,6 +8427,7 @@ function _deleteKanbanForEvent_(eventId) {
 var LABEL_SIZE_MM = 50;
 
 // Сроки реализации по умолчанию (часы), по категории блюда
+// НЕ ПРИМЕНЯЕТСЯ с 16.11.2026: значения без источника (нормативный аудит, ДОК_12). Оставлено для справки.
 var DEFAULT_SHELF_LIFE_HOURS = {
   'Полуфабрикаты (рыба)': 24,
   'Полуфабрикаты (мясо)': 24,
@@ -8619,14 +8738,12 @@ function calculateKBZHU(code) {
 
 function getDefaultShelfLife(code) {
   try {
-    var idx = _buildDishIndexes_();
-    var d = idx.dishByCode[code];
-    if (!d) return DEFAULT_SHELF_LIFE_FALLBACK;
-    var cat = d.cat || '';
-    if (DEFAULT_SHELF_LIFE_HOURS[cat]) return DEFAULT_SHELF_LIFE_HOURS[cat];
-    if (/п\/ф|п-ф/i.test(d.name)) return 24;
-    return DEFAULT_SHELF_LIFE_FALLBACK;
-  } catch (e) { return DEFAULT_SHELF_LIFE_FALLBACK; }
+    var nb = typeof _v70ShelfFor_ === 'function' ? _v70ShelfFor_(code) : null;   // утверждённая строка таблицы сроков предприятия
+    if (nb && nb.hours > 0) return nb.hours;
+    // Сроки «по категории» (DEFAULT_SHELF_LIFE_HOURS) и «12 ч по умолчанию» источника не имеют и больше не применяются
+    // (нормативный аудит 16.11.2026, ДОК_12; ГОСТ 30390-2013, п. 5.7). Нет срока в карте и в таблице — 0: «срок не указан».
+    return 0;
+  } catch (e) { return 0; }
 }
 
 // =====================================================================
@@ -9612,17 +9729,8 @@ var CLEANING_CHECKLISTS = {
   ]
 };
 
-// Холодильное оборудование (для температурного журнала)
-var DEFAULT_EQUIPMENT = [
-  { name:'Хол. камера №1 (мясо, птица)', mode:'+2...+4°C' },
-  { name:'Хол. камера №2 (рыба)', mode:'-2...+2°C' },
-  { name:'Хол. камера №3 (гастрономия)', mode:'0...+3°C' },
-  { name:'Морозильник №1 (заморозка)', mode:'-18°C' },
-  { name:'Морозильник №2 (полуфабрикаты)', mode:'-12°C' },
-  { name:'Витрина охлаждаемая (линия раздачи)', mode:'+2...+6°C' },
-  { name:'Мармит горячий (супы)', mode:'+65...+85°C' },
-  { name:'Мармит горячий (горячие блюда)', mode:'+65...+85°C' }
-];
+// Режимы холодильников «по умолчанию» удалены 16.11.2026: нигде не применялись и источника не имели (ДОК_12).
+// Пределы задаются по объектам контроля («Температуры → Объекты контроля») из документа.
 
 // Бактерицидные лампы (УФ-рециркуляторы/облучатели) — для журнала J37
 // serviceLifeHours — нормативный срок службы УФ-лампы (по паспорту, обычно 8000-9000 ч)
@@ -10308,7 +10416,7 @@ function exportJournalToPdf(journalId, token) {
     if (!sh) return JSON.stringify({ error: 'no-sheet' });
 
     var gid = sh.getSheetId();
-    var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/export' +
+    var url = 'https://docs.google.com/spreadsheets/d/' + _mcSheetId_() + '/export' +
       '?format=pdf&gid=' + gid +
       '&size=A4&portrait=false&fitw=true&gridlines=true' +
       '&top_margin=0.4&bottom_margin=0.4&left_margin=0.4&right_margin=0.4' +
@@ -10633,6 +10741,7 @@ function getSalesStats(dateFrom, dateTo) {
       var d = _parseDateStr_(v[i][1]);
       if (from && d < from) continue;
       if (to && d > to) continue;
+      if (typeof _v95IsVoid_ === 'function' && _v95IsVoid_(v[i][13])) continue;   // V95: отменённая продажа и её сторно
       var qty = parseFloat(v[i][4]) || 0;
       var sum = parseFloat(v[i][6]) || 0;
       var dish = v[i][3] || '—';
@@ -10748,6 +10857,7 @@ function _markEventProcessed_(eventId, evDate, evFormat, j02, j03, j36, sum) {
  * Проверяет все банкеты, время которых наступило за последние 2 часа,
  * и заполняет для них журналы J02/J03/J36. Безопасна для повторного вызова.
  */
+var MC_EVENTS_CATCHUP_DAYS_ = 3;   // V86: банкеты, пропущенные расписанием, догоняются до 3 суток
 function autoFillJournalsFromEvents() {
   var now = new Date();
   var twoHoursAgo = new Date(now.getTime() - 2 * 3600000);
@@ -10772,16 +10882,20 @@ function autoFillJournalsFromEvents() {
 
     // обрабатываем, если банкет начался в течение последних 2 часов
     // (или вот-вот начнётся — в пределах 10 минут)
+    // V86 (аудит R2, п. 5.2): окно не единственный механизм. Банкет, пропущенный расписанием (триггер не сработал,
+    // был выключен, система недоступна), догоняется до MC_EVENTS_CATCHUP_DAYS_ суток: задача ставится с пометкой
+    // «с опозданием». Необработанный (ошибка) — остаётся необработанным и берётся при следующем запуске.
     var inWindow = (evDateTime <= now && evDateTime >= twoHoursAgo) ||
                    (evDateTime > now && evDateTime <= new Date(now.getTime() + 10 * 60000));
-    if (!inWindow) return;
+    var late = !inWindow && evDateTime < twoHoursAgo && evDateTime >= new Date(now.getTime() - MC_EVENTS_CATCHUP_DAYS_ * 86400000);
+    if (!inWindow && !late) return;
 
     try {
-      var counts = _processEventForJournals_(ev, evDateTime);
+      var counts = _processEventForJournals_(ev, evDateTime, late);
       _markEventProcessed_(ev.id, ev.date, ev.format || ev.name || 'Банкет', counts.j02, counts.j03, counts.j36, counts.totalSum);
       results.processed.push({
         id: ev.id, format: ev.format || ev.name, date: ev.date, time: timeStr,
-        j02: counts.j02, j03: counts.j03, j36: counts.j36, sum: counts.totalSum
+        j02: counts.j02, j03: counts.j03, j36: counts.j36, sum: counts.totalSum, late: late
       });
     } catch (e) {
       results.errors.push({ id: ev.id, error: String(e) });
@@ -10794,7 +10908,7 @@ function autoFillJournalsFromEvents() {
 /**
  * Обработка одного банкета — заполнение J02, J03, J36.
  */
-function _processEventForJournals_(ev, evDateTime) {
+function _processEventForJournals_(ev, evDateTime, late) {
   // Этап 10.7. Раньше функция по расписанию сама писала в журналы бракеража «Соответствует / Отпуск разрешён (авто)»
   // от имени шеф-повара, в J03 — «+2°C / ПРИНЯТО (авто)» от имени кладовщика, а в журнал продаж — цену
   // «себестоимость × 3». Это выдуманные результаты, температура и подписи. Теперь система:
@@ -10816,12 +10930,13 @@ function _processEventForJournals_(ev, evDateTime) {
   });
   if (dishes.length) {
     try {
-      _notify_('brakerage_due', 'warning', 'Бракераж готовой продукции: банкет ' + (ev.format || ev.name || ev.id) + ' ' + dateStr + ' ' + timeStr,
-        'Проведите бракераж до выдачи и внесите результат (система его не заполняет): ' + dishes.slice(0, 25).join(', ') + (dishes.length > 25 ? ' и ещё ' + (dishes.length - 25) : '') +
+      _notify_('brakerage_due', 'warning', (late ? 'С опозданием — ' : '') + 'Бракераж готовой продукции: банкет ' + (ev.format || ev.name || ev.id) + ' ' + dateStr + ' ' + timeStr,
+        (late ? 'Задача не была поставлена вовремя: расписание не обработало банкет в срок. Проверьте, проведён ли бракераж, и внесите результат, если проводили; если не проводили — отметьте это ответственному. ' :
+          'Проведите бракераж до выдачи и внесите результат (система его не заполняет): ') + dishes.slice(0, 25).join(', ') + (dishes.length > 25 ? ' и ещё ' + (dishes.length - 25) : '') +
         (noPrice ? '. В журнал продаж не внесено ' + noPrice + ' поз.: в банкете нет цены.' : ''), 'Шеф-повар', 'brk|' + ev.id, null);
     } catch (e) {}
   }
-  return { j02: 0, j03: 0, j36: j36count, totalSum: Math.round(totalSum * 100) / 100, brakerageTask: dishes.length, noPrice: noPrice };
+  return { j02: 0, j03: 0, j36: j36count, totalSum: Math.round(totalSum * 100) / 100, brakerageTask: dishes.length, noPrice: noPrice, late: !!late };
 }
 
 /**
@@ -12831,7 +12946,7 @@ function _docsSheet_() {
   return sh;
 }
 function _docsFolder_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var id = props.getProperty('DOCS_FOLDER_ID');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   var it = DriveApp.getFoldersByName('Mon Chef — Документы');
@@ -12859,7 +12974,7 @@ function uploadDocument(json, token) {
     if (!b64) { _endOp_(_op, 'FAILED'); return _fail_('VALIDATION', 'Не передан файл', _op.id); }
     var mime = d.mime || 'application/pdf';
     var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, d.название);
-    var file = _docsFolder_().createFile(blob);   // ТЗ §24: публичный доступ не выдаём
+    var file = (typeof _mcDocFolderFor_ === 'function' ? _mcDocFolderFor_(d.категория) : _docsFolder_()).createFile(blob);   // ТЗ §24: публичный доступ не выдаём; V78: в папку категории
     var id = 'DOC' + Date.now();
     var who = (_op.session && (_op.session.fullName || _op.session.name || _op.session.user_id)) || '';
     _docsSheet_().appendRow(_docRow_(d, id, file.getId(), mime, who, _op.id));
@@ -12882,12 +12997,13 @@ function createDocument(json, token) {
     var html = '<html><head><meta charset="utf-8"><style>body{font-family:Georgia,serif;padding:28px;line-height:1.5}' +
       'h1{font-size:18px;text-align:center}.meta{font-size:12px;color:#555;margin-bottom:18px}' +
       'pre{white-space:pre-wrap;font-family:Georgia,serif;font-size:14px}.sign{margin-top:40px;font-size:13px}</style></head><body>' +
+      (typeof _mcOrgHeaderHtml_ === 'function' ? _mcOrgHeaderHtml_('', '') : '') +   // реквизиты и логотип организации (ТЗ §9)
       '<h1>' + esc(d.название) + '</h1><div class="meta">' + esc(d.категория) +
       (d.номер ? ' · № ' + esc(d.номер) : '') + ' · ' + Utilities.formatDate(new Date(), _mcTz_(), 'dd.MM.yyyy') + '</div>' +
       '<pre>' + esc(d.текст) + '</pre>' +
       '<div class="sign">Утверждаю: ____________________ / ________________</div></body></html>';
     var pdf = Utilities.newBlob(html, 'text/html', d.название + '.html').getAs('application/pdf').setName(d.название + '.pdf');
-    var file = _docsFolder_().createFile(pdf);
+    var file = (typeof _mcDocFolderFor_ === 'function' ? _mcDocFolderFor_(d.категория) : _docsFolder_()).createFile(pdf);   // V78: в папку категории
     var id = 'DOC' + Date.now();
     var who = (_op.session && (_op.session.fullName || _op.session.name || _op.session.user_id)) || '';
     _docsSheet_().appendRow(_docRow_(d, id, file.getId(), 'application/pdf', who, _op.id));
@@ -12964,7 +13080,7 @@ function _docsExpired_() {
 
 var SHIFT_DEFAULTS = { start: '10:00', end: '22:00', slots: 4 };
 function _shift_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = _mcProps_();
   var st = p.getProperty('SHIFT_START') || SHIFT_DEFAULTS.start;
   var en = p.getProperty('SHIFT_END') || SHIFT_DEFAULTS.end;
   var sl = parseInt(p.getProperty('SHIFT_SLOTS'), 10) || SHIFT_DEFAULTS.slots;
@@ -13183,7 +13299,10 @@ function generateJournalPending() {
   for (var i = 1; i < pv.length; i++) {
     if (!pv[i][0]) continue;
     var dstr = pv[i][5] instanceof Date ? Utilities.formatDate(pv[i][5], _mcTz_(), 'yyyy-MM-dd') : String(pv[i][5]);
-    have[String(pv[i][1]) + '|' + dstr + '|' + String(pv[i][6])] = true;
+    // V87: таблица хранит «11:00» как время (дату 30.12.1899) — сравнивать нужно «ЧЧ:ММ», иначе каждый запуск
+    // (расписание, «Моя смена») заново создавал те же вопросы
+    var hm0 = pv[i][6] instanceof Date ? Utilities.formatDate(pv[i][6], _mcTz_(), 'HH:mm') : String(pv[i][6]).replace(/^(\d):/, '0$1:');
+    have[String(pv[i][1]) + '|' + dstr + '|' + hm0] = true;
   }
   var rows = [], grace = 60;   // на выполнение проверки даётся час
   var na = {}; try { if (typeof _mcJournalNA_ === 'function') na = _mcJournalNA_(); } catch (e) {}
@@ -13196,7 +13315,7 @@ function generateJournalPending() {
     if (na[String(tv[j][1])]) continue;
     var t = { id: tv[j][0], journalId: tv[j][1], объект: tv[j][2], вопрос: tv[j][3], тип: tv[j][4], параметр: tv[j][5] };
     _trigTimes_(t, shift, new Date()).forEach(function (hm) {
-      if (have[t.id + '|' + today + '|' + hm]) return;
+      if (have[t.id + '|' + today + '|' + String(hm).replace(/^(\d):/, '0$1:')]) return;
       var mins = _hm2min_(hm);
       rows.push(['JP' + Date.now() + '-' + rows.length + Utilities.getUuid().slice(0, 4), t.id, t.journalId, t.объект, t.вопрос,
         today, hm, _min2hm_(mins + grace), 'ожидает', '', '', '', '', '', 0, '']);
@@ -14153,7 +14272,8 @@ function autoRotationJournal(token) {
   catch (authErr) { return _failFrom_(authErr); }
   try {
     var batches = JSON.parse(getStockBatches(true) || '[]');
-    var скоро = batches.filter(function (b) { return b.daysLeft !== null && b.daysLeft <= 7; });
+    var порог = typeof _v80RotDays_ === 'function' ? _v80RotDays_() : 7;   // V80: только истекающие (по умолчанию сегодня и завтра) и просроченные
+    var скоро = batches.filter(function (b) { return b.daysLeft !== null && b.daysLeft <= порог; });
     var who = (_op.session && (_op.session.fullName || _op.session.name || _op.session.user_id)) || '';
     var d = Utilities.formatDate(new Date(), _mcTz_(), 'dd.MM.yyyy');
     var создано = 0, было = {};
@@ -14180,7 +14300,7 @@ function autoRotationJournal(token) {
     return _ok_({ партий: создано,
       примечание: создано
         ? 'Бланк заполнен из «Склад_Партии» целиком: подтвердить нужно только, что на полке так же.'
-        : 'Партий со сроком в пределах недели нет — записи не создавались.' }, _op.id);
+        : 'Партий со сроком, истекающим в ближайшие ' + порог + ' дн., и просроченных нет — записи не создавались.' }, _op.id);
   } catch (e) { _endOp_(_op, 'FAILED'); return _failFrom_(e, _op && _op.id); }
 }
 
@@ -14327,7 +14447,7 @@ function _autoSales_(eventLabel, items, who, op) {
  */
 function autoLampSessions() {
   return 0;   // этап 10.8: см. autoLampRun — без начисления «по регламенту»
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var daily = parseFloat(props.getProperty('LAMP_DAILY_HOURS')) || 2;
   var j = (typeof JOURNALS !== 'undefined' ? JOURNALS : []).filter(function (x) { return x.id === 'J37'; })[0];
   if (!j) return 0;
@@ -14842,6 +14962,7 @@ function approveTTKVersion(code, version, json, token) {
       _dropCatalogCache_();
       _audit_(_op, 'TTK_APPROVE', 'ТТК', code, f.data[2],
         { версия: version, утвердил: who, условия: storage, срок: shelf, себестоимость: cost, архивировано: archived });
+      try { if (typeof _v64TtkSnapshot_ === 'function') _v64TtkSnapshot_(code, version, _op); } catch (e64) { _log_('WARN', 'снимок себестоимости ТТК: ' + e64, _op && _op.id); }   // TTK_COST_SNAPSHOT (ТЗ §14.11)
       _endOp_(_op);
       return _ok_({ code: code, version: version, статус: 'действующая',
         себестоимость_на_момент: cost, архивировано_версий: archived }, _op.id);

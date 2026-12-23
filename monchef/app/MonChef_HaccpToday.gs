@@ -173,7 +173,7 @@ function _mcHaccpToday_(s) {
 function mcHaccpToday(token) {
   try {
     var s = _requireAuth_(token, 'journals|haccp_view|audit_view'), r = _mcHaccpToday_(s);
-    try { CacheService.getScriptCache().put('mc_htoday_' + String(s.user_id || s.name || ''), JSON.stringify({ state: r.state, overall: r.overall }), 300); } catch (e) {}
+    try { _mcCache_().put('mc_htoday_' + String(s.user_id || s.name || ''), JSON.stringify({ state: r.state, overall: r.overall }), 300); } catch (e) {}
     return _ok_(r);
   } catch (e) { return _failFrom_(e); }
 }

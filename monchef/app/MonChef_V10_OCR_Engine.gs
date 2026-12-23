@@ -21,7 +21,7 @@ var MC_V10_OCR = {
 };
 
 function _mcV10Vision_(dataUrl, model) {
-  var props = PropertiesService.getScriptProperties();
+  var props = _mcProps_();
   var key = _clean1_(props.getProperty('YANDEX_API_KEY'));
   var folder = _clean1_(props.getProperty('YANDEX_FOLDER_ID'));
   if (!key || !folder) return { error: 'no-key' };
