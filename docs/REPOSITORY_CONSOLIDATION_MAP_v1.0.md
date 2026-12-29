@@ -189,7 +189,7 @@ Default branch: `main`. HEAD: `abdafaa10def3e521634ba029b04cc3cba0bead9`. Tree: 
 | `claude/platform-stage0` | behind | 0 | 101 | предок/устаревшая ветка относительно default |
 | `claude/tsekh-standard-cloud` | behind | 0 | 181 | устаревшая относительно default |
 
-Остальные ветки перечислены как обнаруженные, но их полные compare-статусы в этой инвентаризации не вычислялись. Не считать их автоматически безопасными для удаления.
+Полная матрица compare-статусов всех 36 веток приведена в сопроводительном документе `docs/BRANCH_MATRIX_AND_CONSOLIDATION_PLAN_v1.0.md`. Статус `behind` или `diverged` не является основанием для удаления: все ветки сохраняются до отдельного решения владельца.
 
 Открытые PR:
 - PR #23 — draft, 5 коммитов, 5 файлов, +179/-8; ветка `claude/core1-hardening-ci`, добавляет platform workflow и тестовую инфраструктуру.
