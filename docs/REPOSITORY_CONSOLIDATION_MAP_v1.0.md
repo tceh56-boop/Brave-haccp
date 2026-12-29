@@ -173,14 +173,9 @@ Cloud package:
 - PR #23 — draft, 5 коммитов, 5 файлов, +179/-8; ветка `claude/core1-hardening-ci`, добавляет platform workflow и тестовую инфраструктуру.
 - PR #24 — open, не draft, 104 коммита, 223 файла, +40 989/-1 472 по карточке PR; ветка `fixes/monchef-v101-audit-2026-12`. Содержит значительный Restaurant Service/MonChef change set. Не объединён.
 
-### 5.2. Monchef-
+### 5.2. Приватный репозиторий
 
-Все 3 ветки возвращены как `protected=false`:
-- `main` — default.
-- `integration/r16-full-system` — diverged относительно main: 15 commits ahead, 2 behind; 10 изменённых файлов (включая waiter operational effects V1/V2, tests и docs).
-- `work/monchef-financial-module` — behind main на 80 commits, 0 ahead; сравнение не показывает уникальных изменений относительно main.
-
-Открытых PR в Monchef- на снимке не найдено.
+Подробные ветки и PR приватного репозитория описаны только в его приватном аудиторском документе. Имена веток, SHA и PR-метаданные здесь не публикуются.
 
 ## 6. Зависимости и связи между репозиториями
 
@@ -189,7 +184,7 @@ Cloud package:
 1. `platform`: Next.js/React/TypeScript → server domains/API → PostgreSQL 16/RLS → migrations; Docker Compose/Caddy; Vitest/Playwright.
 2. `tsekh-standard/cloud`: Node 22 → прежняя Apps Script бизнес-логика в Node runtime → SQLite (better-sqlite3) → Excel/DOCX/email tools; собственные тесты и Docker.
 3. `monchef/` и `gas/`: Google Apps Script runtime → Sheets/Drive/Properties/LockService/Triggers/UrlFetch/HTML UI и внешние сервисы.
-4. `Monchef-/app`: Apps Script/Google Sheets → event journal + KDS outbox; node-based tests execute pure domain helpers in VM.
+4. Private restaurant-service source: Apps Script/Google Sheets event journal + KDS outbox; node-based tests execute pure domain helpers in VM. (Exact paths are retained only in the private audit.)
 
 Возможная целевая связь:
 - platform — целевой SaaS runtime;
@@ -203,18 +198,18 @@ Cloud package:
 |---|---|---|---|
 | RC-001 | P0 | Brave-haccp public | Код и документы доступны публично; проверить секреты, лицензии, архивы и право на публикацию; решение о private — владельцу |
 | RC-002 | P0 | 36/36 веток Brave и 3/3 ветки Monchef без branch protection | нет технического барьера прямой записи/слияния |
-| RC-003 | P0 | Несколько конкурирующих поколений: platform, tsekh-standard, monchef, gas и Monchef- | риск выбрать неверный источник истины |
+| RC-003 | P0 | Несколько конкурирующих поколений: platform, tsekh-standard, monchef, gas и отдельный приватный источник | риск выбрать неверный источник истины |
 | RC-004 | P1 | Platform workflow находится в draft PR #23, а не default | автоматическая проверка SaaS core на default не подтверждена |
 | RC-005 | P1 | PR #24 — 104 коммита / 223 файла | большой change set, требуется декомпозиция и аудит до решения |
 | RC-006 | P1 | Monchef integration diverged 15/2 | потенциальные уникальные изменения и конфликты при интеграции |
 | RC-007 | P1 | `work/monchef-financial-module` отстаёт на 80 коммитов | историческая ветка; не использовать как актуальную базу |
 | RC-008 | P1 | Разные persistence/runtime: PostgreSQL, SQLite, Google Sheets | нельзя механически объединять схемы и код |
-| RC-009 | P1 | `Monchef-/README.md` почти пустой; один .md содержит JS-тест | документация не даёт надёжной точки входа |
+| RC-009 | P1 | README приватного источника почти пустой; один документ содержит JS-тест | документация не даёт надёжной точки входа |
 | RC-010 | P1 | В `tsekh-standard/dist` и `docs/архив` большой бинарный объём | возможный рост Git history; сначала определить release/source-of-truth |
 | RC-011 | P1 | Platform README перечисляет незавершённые MFA, SMTP и platform admin | не объявлять готовым production SaaS без критериев приёмки |
 | RC-012 | P2 | Нужна проверка дублирования `gas/` и `monchef/` | одинаковые домены могут расходиться по поведению |
 | RC-013 | P2 | Нужен полный dependency/import graph | package manifest не раскрывает связи модулей и скрытые runtime globals |
-| RC-014 | P2 | GitHub App не смогла прочитать branch-protection endpoint для private Monchef- (403) | статус `protected=false` из списка веток есть, но детальные rule settings не подтверждены |
+| RC-014 | P2 | GitHub App не смогла прочитать branch-protection endpoint для private repository (403) | статус `protected=false` из списка веток есть, но детальные rule settings не подтверждены |
 
 Отдельное наблюдение: поиск нескольких типичных секретных маркеров не дал совпадений, но это не заменяет полноценный Git history secret scan и не доказывает отсутствие credentials.
 
@@ -225,8 +220,8 @@ Cloud package:
 | SaaS ядро | `platform/` | кандидат на канонический runtime; провести architecture/security/test review |
 | ЦЕХ legacy | `tsekh-standard/`, `gas/` | сохранить как reference/legacy; определить переносимый функционал |
 | MON CHEF HACCP/production | `monchef/` | источник доменных правил и экранов; сверить с platform |
-| Restaurant Service | PR #24 и `Monchef-` integration | отдельный домен; проверить события, KDS, платежи, складские эффекты |
-| Финансы | `gas/`, `monchef/`, `Monchef-` | единый финансовый glossary/ledger mapping до переноса |
+| Restaurant Service | PR #24 и отдельный приватный ресторанный контур | отдельный домен; проверить события, KDS, платежи, складские эффекты |
+| Финансы | `gas/`, `monchef/` и приватный ресторанный контур | единый финансовый glossary/ledger mapping до переноса |
 | Документы/нормативка | `docs/`, `tsekh-standard/docs`, `monchef/docs` | сохранить lineage, версии и источники утверждения |
 | Дистрибутивы | `dist/`, ZIP/PDF/XLSX | не удалять; определить release artifacts и хранение |
 
@@ -236,7 +231,7 @@ Cloud package:
 - построить полный импорт/вызов граф TypeScript/JS/GAS;
 - проверить все 64 миграции на совместимость, повторяемость, rollback и RLS coverage;
 - сопоставить API routes, server modules, SQL tables, roles and tests;
-- провести file-hash и AST/diff анализ дубликатов между gas/monchef/tsekh-standard/Monchef-;
+- провести file-hash и AST/diff анализ дубликатов между gas/monchef/tsekh-standard и приватный ресторанный контур;
 - проверить весь Git history на секреты;
 - получить и проверить все workflow runs, branch rulesets и environment protections;
 - исполнить тесты в изолированном окружении с отдельной тестовой БД;
