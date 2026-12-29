@@ -16,7 +16,7 @@
 
 ## 2. Full branch matrix — Brave-haccp
 
-Base/default: `claude/new-session-jd6imq`. All 36 branch list entries returned `protected=false` at the time of the snapshot.
+Base/default: `claude/new-session-jd6imq`. All 36 branch list entries in Brave-haccp returned `protected=false` at the time of the snapshot.
 
 | Branch | Compare status | Ahead | Behind | Unique files in compare | Notes |
 |---|---|---:|---:|---:|---|
@@ -60,17 +60,11 @@ Base/default: `claude/new-session-jd6imq`. All 36 branch list entries returned `
 
 The compare endpoint reports status and commit/file differences against the current default branch. “Behind” does not mean safe to delete: a branch may be an intentional historical checkpoint or external integration base. “Ahead” does not mean ready to merge.
 
-## 3. Full branch matrix — Monchef-
+## 3. Separate private repository — branch details withheld
 
-Base/default: `main`. All 3 branch list entries returned `protected=false`.
+A second private repository is connected and has its own audit branch and private inventory document. Exact private repository name, branch names, commit SHAs and source paths are intentionally excluded from this public report. Its complete branch matrix and module audit are stored inside that private repository.
 
-| Branch | Status | Ahead | Behind | Unique files | Notes |
-|---|---|---:|---:|---:|---|
-| main | default | 0 | 0 | 0 | HEAD `abdafaa10def3e521634ba029b04cc3cba0bead9` |
-| integration/r16-full-system | diverged | 15 | 2 | 10 | waiter operational effects and tests |
-| work/monchef-financial-module | behind | 0 | 80 | 0 | historical branch, no unique commits vs main |
-
-No open PRs were returned for Monchef- in the snapshot.
+The private repository has three branches in the snapshot; all branch list entries returned `protected=false`. Its detailed compare results and integration recommendations are recorded only in the private audit document. Do not copy private source paths or branch metadata into public reports.
 
 ## 4. Pull request register — Brave-haccp
 
@@ -111,7 +105,7 @@ Default branch contains `.github/workflows/tsekh-cloud.yml`, scoped to `tsekh-st
 
 ### BRANCH-001 — branch protection absent in branch list (P0)
 
-All branch entries in both repositories reported `protected=false`. A detailed private-repository branch-protection GET was blocked by the GitHub App (403), so exact ruleset configuration could not be independently enumerated. Before multi-agent development, establish rulesets/branch protection and verify required status checks in GitHub UI/API with an admin-capable connection.
+All branch entries returned by the branch listing for Brave-haccp reported `protected=false`. A detailed private-repository branch-protection GET was blocked by the GitHub App (403); private branch details are retained in the private audit document. Before multi-agent development, establish rulesets/branch protection and verify required status checks in GitHub UI/API with an admin-capable connection.
 
 ## 6. Proposed canonical repository model
 
@@ -176,7 +170,7 @@ For each domain record:
 ### Gate 4 — PR and branch triage
 - PR #23: review platform CI, run it in isolated CI, inspect all changes, then ask owner for merge approval.
 - PR #24: split review by domain (auth, restaurant service, waiter, KDS, finance, UI, deployment, tests); verify its 104 commits and 223-file diff; do not approve as one undifferentiated change.
-- Monchef integration branch: compare its 15 unique commits to current main, run waiter regression tests, then prepare a PR only after owner approves.
+- Private repository integration branch: review the unique commits recorded in its private audit document, run the waiter regression tests, then prepare a PR only after owner approval.
 - Historical branches: classify, retain and document. Do not delete.
 
 ### Gate 5 — safe domain migration
