@@ -99,9 +99,9 @@ Brave-haccp is public. A limited search for several common secret markers is not
 
 Default branch contains `.github/workflows/tsekh-cloud.yml`, scoped to `tsekh-standard/**`. The platform workflow exists on the PR #23 branch only. Until merged and successfully run, do not claim platform PR protection or automated verification is active.
 
-### DOC-001 — Monchef documentation hygiene (P2)
+### DOC-001 — private documentation hygiene (P2)
 
-`Monchef-/README.md` is only a title. `docs/WAITER_LINE_DECISION_PROJECTION_STAGE33.md` contains executable Node.js test source, not a conventional explanatory document. Preserve it until references are checked; propose a documentation correction separately.
+The private audit found an almost empty project README and a file with a documentation-style name that contains executable Node.js test source. Exact paths are retained only in the private audit. Preserve the files until references are checked; propose a documentation correction separately.
 
 ### BRANCH-001 — branch protection absent in branch list (P0)
 
@@ -116,7 +116,7 @@ Suggested responsibility model:
 - `tsekh-standard/`: preserved legacy implementation and reference for customer workflows, UI, import/export, installer and documentation.
 - `gas/`: preserved Apps Script source and historical algorithms; use as a reference only after domain mapping.
 - `monchef/`: preserved MON CHEF product/restaurant functionality and documents.
-- `Monchef-/`: preserved focused waiter/KDS/finance development history; source of domain requirements, not direct production SaaS runtime.
+- Private restaurant-service repository: preserved waiter/KDS/finance development history; source of domain requirements, not direct production SaaS runtime. Exact repository and branch identifiers remain in the private audit.
 - `docs/`: retained project decisions, standards and source maps.
 - PR #23 and PR #24: separate review workstreams; neither is implicitly approved by this plan.
 
@@ -199,7 +199,7 @@ All agents must work from the same approved issue, branch, commit and acceptance
 2. Confirm `platform/` as the intended SaaS core candidate, subject to security and QA gates.
 3. Confirm whether PR #23 should enter formal review for eventual merge. No merge performed.
 4. Confirm whether PR #24 should be decomposed into smaller review PRs. No branch or PR changed.
-5. Confirm whether `integration/r16-full-system` should be prepared for PR review. No PR created.
+5. Confirm whether the private repository's integration branch should be prepared for PR review. No PR created.
 6. Approve a branch protection policy before changing GitHub rules.
 
 ## 9. Current execution status
