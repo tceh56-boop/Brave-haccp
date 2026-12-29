@@ -22,7 +22,7 @@
 | Репозиторий | Видимость | Размер GitHub (KB) | Default branch | HEAD на снимке |
 |---|---|---:|---|---|
 | `tceh56-boop/Brave-haccp` | public | 218249 | `claude/new-session-jd6imq` | `498042a6677b5152f6c0e031bbe15f13b94f3e32` |
-| `tceh56-boop/Monchef-` | private | 1106 | `main` | `abdafaa10def3e521634ba029b04cc3cba0bead9` |
+| Отдельный приватный репозиторий | private | — | — | — |
 
 Оба репозитория доступны текущей подключённой интеграции с правами admin/maintain/push. Подключение другого аккаунта ChatGPT к этим репозиториям отдельно не подтверждалось.
 
@@ -105,33 +105,11 @@ Cloud package:
 142 файла. Ключевые группы: Main/API/Auth/Users/Organizations/Database; Products/ProductMaster/Recipes/TTKCore/SemiFinished; Warehouse/Inventory/Production/Purchasing/WriteOffs; Journals/HaccpCore/Ppk/Compliance; Economics/FoodCost/Expenses/Finance; Integrations/Mercury/OCR/Yandex; AI/AiOrchestrator/Notifications/Backup/Deploy; Stage25–100 и их тесты.
 Сходство имён и доменов с `monchef/` указывает на вероятное дублирование/перекрытие функциональности, но идентичность кода не установлена. Нужен hash/diff анализ по файлам и проверка зависимостей.
 
-## 4. Monchef- — инвентаризация дерева
+## 4. Отдельный приватный репозиторий
 
-Default branch: `main`. HEAD: `abdafaa10def3e521634ba029b04cc3cba0bead9`. Tree: `9cab1c4d9ac78449863a8acc055ba344a7eefa37`. 50 объектов, без признака truncated.
+В текущем подключении обнаружен второй, приватный репозиторий, содержащий финансовый модуль, Guest Menu, waiter domain, persistence и KDS. Его подробная инвентаризация, точные ветки, commit SHA, исходные пути и сравнения сохранены отдельно в самом приватном репозитории в ветке `audit/repository-consolidation-v1.0`.
 
-| Путь | Состав |
-|---|---|
-| `app/` | 5 файлов Apps Script: Finance V104, Guest Menu, Waiter Domain, Waiter Persistence, Waiter KDS inbound |
-| `tests/` | 7 тестов Node.js |
-| `docs/` | 25 документов |
-| `scripts/` | 1 скрипт импорта R16 |
-| `archive/R16/` | 1 архивный артефакт |
-| `.github/workflows/` | 1 workflow |
-| Корень | GuestMenu.html и README.md (README содержит только заголовок) |
-
-Нет root package.json / package-lock в снимке main. Workflow использует Node 20 и встроенные node tests. Ветки содержат более поздние waiter operational effects, но они не находятся в main.
-
-### 4.1. Подсистемы Monchef-
-
-- Финансовая модель V104 и прогноз receipt-to-cash.
-- Guest Menu.
-- Waiter/KDS domain kernel: события стола, заказа, оплаты; переходы состояний; проверки платежей и разделения счёта.
-- Waiter persistence V2: append-only event journal и KDS outbox на Google Sheets, LockService, идемпотентность OperationID и AggregateVersion.
-- Waiter operational effects V1/V2: preview/plan изменений количества, склада и счетов; отдельные тесты.
-- R16 archive import и документация восстановления/импорта.
-- Регрессионные тесты домена, persistence, KDS inbound, guest menu и finance.
-
-Файлы ветки `integration/r16-full-system` показывают развитие V1/V2 и operational effects, но этот контур остаётся Apps Script/Sheets и не является PostgreSQL реализацией.
+Имена веток, commit SHA и внутренние пути приватного репозитория намеренно не публикуются в этом публичном документе. Его технологии и модель хранения отличаются от PostgreSQL-платформы: Apps Script/Google Sheets и Node.js regression tests. Перенос в SaaS должен идти через спецификации домена, event contracts, тесты и отдельную PostgreSQL реализацию.
 
 ## 5. Ветки и Pull Requests
 
